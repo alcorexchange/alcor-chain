@@ -19,6 +19,8 @@ finality proofs. It is open for the Antelope community to run, review and take f
 | Community nodes | EOSUSA: open P2P `test.acc.p2p.eosusa.io:19878`, API https://test.acc.eosusa.io, snapshots https://snapshots.eosusa.io/snaps/acctestnet |
 | | Saltant (Moscow): open P2P `185.185.58.170:9878` |
 | | EOSphere (Perth, Australia): open P2P `peer1-alcor-testnet.eosphere.io:9877`, API https://alcor-testnet.eosphere.io |
+| | mmbpnjsecauc (Secaucus, NJ): open P2P `162.35.106.169:9877` |
+| | blckchnd (Helsinki): open P2P `acc.blckchnd.com:9876` |
 | Chain ID | `a23b0ec475262075fa3b99a38614e243c00275f777fce93e2d70a4f8d367e3fb` |
 | Genesis | [`testnet/genesis.json`](testnet/genesis.json) |
 | System token | `HORN` (4 decimals), contract `eosio.token` |
@@ -105,13 +107,15 @@ nodeos --genesis-json testnet/genesis.json \
   --p2p-peer-address test.acc.p2p.eosusa.io:19878 \
   --p2p-peer-address 185.185.58.170:9878 \
   --p2p-peer-address peer1-alcor-testnet.eosphere.io:9877 \
+  --p2p-peer-address 162.35.106.169:9877 \
+  --p2p-peer-address acc.blckchnd.com:9876 \
   --chain-state-db-size-mb 16384 \
   --max-reversible-blocks 36000
 ```
 
 `--max-reversible-blocks 36000` is 2 hours at 200 ms; the default 3600 is only 12 minutes.
 
-To skip the sync from genesis, start from a snapshot instead (EOSUSA's, above): unpack it and replace
+To skip the sync from genesis, start from a snapshot instead (ours: [testnet-snapshot-2026-11-29](https://github.com/alcorexchange/alcor-chain/releases/tag/testnet-snapshot-2026-11-29), block 2381793; or EOSUSA's, above): unpack it and replace
 `--genesis-json testnet/genesis.json` with `--snapshot <file>.bin` on the first start, with an empty data directory.
 
 From some networks (we saw it from Russia) connections to our P2P ports, which are on Hetzner, stall after the first
