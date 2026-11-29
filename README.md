@@ -21,6 +21,7 @@ finality proofs. It is open for the Antelope community to run, review and take f
 | | EOSphere (Perth, Australia): open P2P `peer1-alcor-testnet.eosphere.io:9877`, API https://alcor-testnet.eosphere.io |
 | | mmbpnjsecauc (Secaucus, NJ): open P2P `162.35.106.169:9877` |
 | | blckchnd (Helsinki): open P2P `acc.blckchnd.com:9876` |
+| | scpdx (Bulgaria): open P2P `195.230.127.226:19876` |
 | Chain ID | `a23b0ec475262075fa3b99a38614e243c00275f777fce93e2d70a4f8d367e3fb` |
 | Genesis | [`testnet/genesis.json`](testnet/genesis.json) |
 | System token | `HORN` (4 decimals), contract `eosio.token` |
@@ -109,6 +110,7 @@ nodeos --genesis-json testnet/genesis.json \
   --p2p-peer-address peer1-alcor-testnet.eosphere.io:9877 \
   --p2p-peer-address 162.35.106.169:9877 \
   --p2p-peer-address acc.blckchnd.com:9876 \
+  --p2p-peer-address 195.230.127.226:19876 \
   --chain-state-db-size-mb 16384 \
   --max-reversible-blocks 36000
 ```
