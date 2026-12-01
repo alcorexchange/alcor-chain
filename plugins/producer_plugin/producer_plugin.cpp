@@ -573,10 +573,11 @@ public:
    bool     process_priority_trxs(const fc::time_point& deadline);
    bool     process_unapplied_trxs(const fc::time_point& deadline);
    void     start_batch(const fc::time_point& deadline);
-   // time the batch needs for the trxs waiting now: count * measured time per trx * 1.25 + 10 ms. Up to the whole time
-   // the block is open, so a backlog starts the batch at once instead of leaving the main thread idle.
+   // time the batch needs for the trxs waiting now: (count * measured time per trx + the longest trx that did not fit
+   // in the last batch) * 1.25 + 10 ms. Up to the whole time the block is open, so a backlog starts the batch at once
+   // instead of leaving the main thread idle.
    fc::microseconds batch_reserve() const {
-      const int64_t need_us = int64_t(_unapplied_transactions.size()) * _batch_us_per_trx * 5 / 4;
+      const int64_t need_us = (int64_t(_unapplied_transactions.size()) * _batch_us_per_trx + _batch_unfit_us) * 5 / 4;
       return fc::microseconds(std::min(need_us, _produce_block_cpu_effort.count())) + fc::milliseconds(10);
    }
    bool     batch_due() const { return fc::time_point::now() + batch_reserve() >= _pending_block_deadline; }
@@ -730,6 +731,10 @@ public:
    uint64_t                                          _batch_gen = 0;          // one per start_batch: a timer of an earlier block start is stale
    bool                                              _batch_done = false;     // its batch ran; the rest waits for the next block
    int64_t                                           _batch_us_per_trx = 300; // measured by each batch
+   // The longest elapsed of a trx that hit the deadline in the last batch. The average above learns only from trxs that
+   // got in, so without this a single trx longer than the reserve (~10 ms) never fit and was retried every block of
+   // the slot. Its elapsed is cut at the deadline: a longer trx gets in after a few blocks of growing reserve.
+   int64_t                                           _batch_unfit_us = 0;
    uint32_t                                          _max_block_cpu_usage_threshold_us            = 0;
    uint32_t                                          _max_block_net_usage_threshold_bytes         = 0;
    bool                                              _disable_subjective_p2p_billing              = true;
@@ -2669,6 +2674,8 @@ producer_plugin_impl::handle_push_result(const transaction_metadata_ptr&        
          if (!trx->is_read_only())
             pr.block_exhausted = block_is_exhausted(); // smaller trx might fit
          pr.trx_exhausted = true;
+         if (_batch_block && in_producing_mode()) // the next batch starts early enough for it
+            _batch_unfit_us = std::max(_batch_unfit_us, trace->elapsed.count());
       } else {
          pr.failed              = true;
          const fc::exception& e = *trace->except;
@@ -2745,6 +2752,7 @@ void producer_plugin_impl::run_batch(uint64_t batch_gen) {
    const auto   start    = fc::time_point::now();
    const auto   deadline = _pending_block_deadline;
    const size_t queued   = _unapplied_transactions.size();
+   _batch_unfit_us = 0; // handle_push_result sets it again for a trx that does not fit now
    // && : if the priority pass ran out of time or block, the regular trxs wait too
    bool done = process_priority_trxs(deadline) && process_unapplied_trxs(deadline);
    if (done) {
@@ -2755,8 +2763,9 @@ void producer_plugin_impl::run_batch(uint64_t batch_gen) {
    const size_t taken   = queued - std::min(queued, _unapplied_transactions.size());
    if (taken > 0) // moving average of the time per trx, for the next batch's start
       _batch_us_per_trx = (_batch_us_per_trx * 3 + elapsed.count() / int64_t(taken)) / 4;
-   fc_dlog(_log, "Block ${bt}: batch of ${n} trxs took ${t} us (${u} us/trx)${x}",
-           ("bt", block_time)("n", taken)("t", elapsed)("u", _batch_us_per_trx)("x", done ? "" : ", exhausted"));
+   fc_dlog(_log, "Block ${bt}: batch of ${n} trxs took ${t} us (${u} us/trx, unfit ${f} us)${x}",
+           ("bt", block_time)("n", taken)("t", elapsed)("u", _batch_us_per_trx)("f", _batch_unfit_us)
+           ("x", done ? "" : ", exhausted"));
 
    if (!done || block_is_exhausted())
       schedule_maybe_produce_block(true);
