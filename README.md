@@ -26,7 +26,7 @@ finality proofs. It is open for the Antelope community to run, review and take f
 | Genesis | [`testnet/genesis.json`](testnet/genesis.json) |
 | System token | `HORN` (4 decimals), contract `eosio.token` |
 | Block time | 200 ms, 30 blocks per producer round, Savanna finality |
-| Release | [`v1.2.2-alcor-testnet.4`](https://github.com/alcorexchange/alcor-chain/releases/tag/v1.2.2-alcor-testnet.4) (see [Versions](#versions)) |
+| Release | [`v1.2.2-alcor-testnet.5`](https://github.com/alcorexchange/alcor-chain/releases/tag/v1.2.2-alcor-testnet.5) (see [Versions](#versions)) |
 | Chat | https://t.me/antelopecommunitychain |
 
 Wallets (Anchor, WharfKit and others): add a custom network with the chain ID and API above. MetaMask and Phantom
@@ -39,6 +39,7 @@ latest; a node on an older one keeps syncing.
 
 | Tag | What changed |
 |---|---|
+| `testnet.5` | a producer includes a long transaction (over ~10 ms, e.g. a zk-proof check) in its own turn: while priority actions are set, the batch reserve now grows by the longest transaction that did not fit, before it was retried every block of the turn and waited for the next producer (found by Boni Radev, scpdx) |
 | `testnet.4` | P2P sockets keep the kernel's buffer autotuning: on older kernels (5.15) the receive window stayed at ~64 KB, so a far producer got blocks seconds late under load and missed slots; a QC's pending-policy votes are checked for format before they are compared with the active policy |
 | `testnet.3` | `.deb` in the release (Ubuntu 22.04); `cmake` installs to `/usr` by default; the version string matches the tag (`testnet.2` binaries still report `testnet.1`) |
 | `testnet.2` | `cleos --sign-with` takes a bare `PUB_EM_...` / `PUB_ED_...` key |
@@ -51,7 +52,7 @@ latest; a node on an older one keeps syncing.
 **Ubuntu 22.04: install the release package.**
 
 ```bash
-V=1.2.2-alcor-testnet.4
+V=1.2.2-alcor-testnet.5
 wget https://github.com/alcorexchange/alcor-chain/releases/download/v$V/antelope-spring_$V-ubuntu22.04_amd64.deb \
      https://github.com/alcorexchange/alcor-chain/releases/download/v$V/SHA256SUMS
 sha256sum -c --ignore-missing SHA256SUMS
@@ -62,7 +63,7 @@ sudo apt install ./antelope-spring_$V-ubuntu22.04_amd64.deb
 
 ```bash
 git clone --recursive https://github.com/alcorexchange/alcor-chain.git
-cd alcor-chain && git checkout v1.2.2-alcor-testnet.4 && git submodule update --init --recursive
+cd alcor-chain && git checkout v1.2.2-alcor-testnet.5 && git submodule update --init --recursive
 DOCKER_BUILDKIT=1 docker build --build-arg SPRING_BUILD_JOBS=8 -f tools/reproducible.Dockerfile -o . .
 sudo apt install ./antelope-spring_*.deb
 ```
@@ -75,7 +76,7 @@ Ubuntu 22.04:
 sudo apt install -y build-essential cmake git file python3 python3-numpy \
      libcurl4-openssl-dev libgmp-dev zlib1g-dev llvm-11-dev
 git clone --recursive https://github.com/alcorexchange/alcor-chain.git
-cd alcor-chain && git checkout v1.2.2-alcor-testnet.4 && git submodule update --init --recursive
+cd alcor-chain && git checkout v1.2.2-alcor-testnet.5 && git submodule update --init --recursive
 mkdir build && cd build
 cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/lib/llvm-11 ..
 make -j "$(nproc)" package
