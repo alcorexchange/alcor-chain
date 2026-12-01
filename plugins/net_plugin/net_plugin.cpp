@@ -1359,8 +1359,10 @@ namespace eosio {
       update_endpoints();
       boost::system::error_code ec;
       socket->set_option( boost::asio::ip::tcp::no_delay{true}, ec );
-      if (!ec) socket->set_option(boost::asio::socket_base::send_buffer_size{1024*1024}, ec);
-      if (!ec) socket->set_option(boost::asio::socket_base::receive_buffer_size{1024*1024}, ec);
+      // No SO_SNDBUF / SO_RCVBUF here: the kernel autotunes both (up to tcp_wmem / tcp_rmem max). Set on a connected
+      // socket a buffer size no longer affects the window negotiated in the handshake, and it turns autotuning off, so
+      // on older kernels (seen on 5.15) the receive window stayed at the initial ~64 KB: ~220 KB/s at 290 ms RTT, and
+      // blocks to a far peer queued for seconds under load.
       if( ec ) {
          peer_wlog( this, "connection failed (set_option): ${e}", ( "e", ec.message() ) );
          close();
