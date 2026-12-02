@@ -70,31 +70,34 @@ sudo apt install ./antelope-spring_*.deb
 
 **Native build.** About 4 GB of RAM per compile job, lower `-j` on a small box. The `.deb` installs to `/usr/bin`.
 
-Ubuntu 22.04:
+EOS VM OC, the optimizing contract compiler, needs LLVM 18 (exactly this version).
+
+Ubuntu 24.04 has it in its own packages:
 
 ```bash
-sudo apt install -y build-essential cmake git file python3 python3-numpy \
-     libcurl4-openssl-dev libgmp-dev zlib1g-dev llvm-11-dev
+sudo apt install -y build-essential cmake git file python3 \
+     libcurl4-openssl-dev libgmp-dev zlib1g-dev libzstd-dev llvm-18-dev
 git clone --recursive https://github.com/alcorexchange/alcor-chain.git
 cd alcor-chain && git checkout v1.2.2-alcor-testnet.5 && git submodule update --init --recursive
 mkdir build && cd build
-cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/lib/llvm-11 ..
+cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/lib/llvm-18 ..
 make -j "$(nproc)" package
 sudo apt install ./antelope-spring_*.deb
 ```
 
-Ubuntu 24.04 has no LLVM 11, so build without EOS VM OC, the optional optimizing contract compiler that needs it.
-The node then runs contracts on eos-vm-jit, with the same results (not yet tried by us: tell us in the chat if it
-breaks):
+Ubuntu 22.04 takes LLVM 18 from apt.llvm.org, the rest is the same:
 
 ```bash
-sudo apt install -y build-essential cmake git file python3 libcurl4-openssl-dev libgmp-dev zlib1g-dev
-# clone and check out as above, then:
-mkdir build && cd build
-cmake -DCMAKE_BUILD_TYPE=Release -DENABLE_OC=OFF ..
-make -j "$(nproc)" package
-sudo apt install ./antelope-spring_*.deb
+wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/llvm.gpg
+echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" \
+     | sudo tee /etc/apt/sources.list.d/llvm-18.list
+sudo apt update
+sudo apt install -y build-essential cmake git file python3 python3-numpy \
+     libcurl4-openssl-dev libgmp-dev zlib1g-dev libzstd-dev llvm-18-dev
+# clone, check out and build as above
 ```
+
+Without LLVM 18, build with `-DENABLE_OC=OFF`: the node then runs contracts on eos-vm-jit, with the same results.
 
 If `cmake` stops with "GMP shared library not found" or "Could NOT find ZLIB", a package from the list is missing:
 install it and run `cmake` again in an empty `build` directory.
