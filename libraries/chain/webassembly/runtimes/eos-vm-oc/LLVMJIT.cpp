@@ -18,13 +18,9 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #include "LLVMEmitIR.h"
 
 #include "llvm/ExecutionEngine/ExecutionEngine.h"
+#include "llvm/ExecutionEngine/JITSymbol.h"
 #include "llvm/ExecutionEngine/RTDyldMemoryManager.h"
-#include "llvm/ExecutionEngine/Orc/CompileUtils.h"
-#include "llvm/ExecutionEngine/Orc/IRCompileLayer.h"
-#include "llvm/ExecutionEngine/Orc/LambdaResolver.h"
-#include "llvm/ExecutionEngine/Orc/RTDyldObjectLinkingLayer.h"
-#include "llvm/ExecutionEngine/Orc/NullResolver.h"
-#include "llvm/ExecutionEngine/Orc/Core.h"
+#include "llvm/ExecutionEngine/RuntimeDyld.h"
 
 #include "llvm/Analysis/Passes.h"
 #include "llvm/IR/DataLayout.h"
@@ -44,24 +40,21 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #include "llvm/Support/DataTypes.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/TargetSelect.h"
-#include "llvm/Support/Host.h"
+#include "llvm/Target/TargetMachine.h"
+#include "llvm/Support/raw_ostream.h"
+#include "llvm/TargetParser/Host.h"
 #include "llvm/Support/DynamicLibrary.h"
-#include "llvm/Transforms/Scalar.h"
 #include "llvm/IR/DIBuilder.h"
+#include "llvm/Passes/PassBuilder.h"
 #include "llvm/Transforms/InstCombine/InstCombine.h"
-#include "llvm/Transforms/Utils.h"
+#include "llvm/Transforms/Scalar/InstSimplifyPass.h"
+#include "llvm/Transforms/Scalar/JumpThreading.h"
+#include "llvm/Transforms/Scalar/SimplifyCFG.h"
+#include "llvm/Transforms/Utils/Mem2Reg.h"
 #include <memory>
 #include <unistd.h>
 
 #include "llvm/Support/LEB128.h"
-
-#if LLVM_VERSION_MAJOR == 7
-namespace llvm { namespace orc {
-	using LegacyRTDyldObjectLinkingLayer = RTDyldObjectLinkingLayer;
-	template<typename A, typename B>
-	using LegacyIRCompileLayer = IRCompileLayer<A, B>;
-}}
-#endif
 
 #define DUMP_UNOPTIMIZED_MODULE 0
 #define VERIFY_MODULE 0
@@ -116,7 +109,7 @@ namespace LLVMJIT
 		void deregisterEHFrames() override {}
 		
 		virtual bool needsToReserveAllocationSpace() override { return true; }
-		virtual void reserveAllocationSpace(uintptr_t numCodeBytes,U32 codeAlignment,uintptr_t numReadOnlyBytes,U32 readOnlyAlignment,uintptr_t numReadWriteBytes,U32 readWriteAlignment) override {
+		virtual void reserveAllocationSpace(uintptr_t numCodeBytes,llvm::Align codeAlignment,uintptr_t numReadOnlyBytes,llvm::Align readOnlyAlignment,uintptr_t numReadWriteBytes,llvm::Align readWriteAlignment) override {
 			code = std::make_unique<std::vector<uint8_t>>(numCodeBytes + numReadOnlyBytes + numReadWriteBytes);
 			ptr = code->data();
 		}
@@ -156,6 +149,8 @@ namespace LLVMJIT
 			p &= ~(alignment - 1LL);
 			uint8_t* this_section = (uint8_t*)p;
 			ptr = this_section + numBytes;
+			// sections must fit in what reserveAllocationSpace() was told; the code is copied out of this buffer
+			WAVM_ASSERT_THROW(ptr <= code->data() + code->size());
 
 			return this_section;
 		}
@@ -164,48 +159,26 @@ namespace LLVMJIT
 		void operator=(const UnitMemoryManager&) = delete;
 	};
 
-	// The JIT compilation unit for a WebAssembly module instance.
+	// Resolves no symbols at all. The generated code must be self-contained: host functions and intrinsics are
+	// reached through the control block at runtime, never through the linker. If LLVM codegen ever references an
+	// external symbol (e.g. a memcpy libcall), linking fails instead of baking in an address of this process.
+	struct NullResolver : llvm::JITSymbolResolver
+	{
+		void lookup(const LookupSet& symbols, OnResolvedFunction onResolved) override {
+			if(symbols.empty()) {
+				onResolved(LookupResult{});
+				return;
+			}
+			std::string names;
+			for(const auto& name : symbols) { names += " "; names += name.str(); }
+			onResolved(llvm::make_error<llvm::StringError>("EOS VM OC: unresolved external symbols:" + names, llvm::inconvertibleErrorCode()));
+		}
+		llvm::Expected<LookupSet> getResponsibilitySet(const LookupSet&) override { return LookupSet{}; }
+	};
+
+	// The compilation unit for a WebAssembly module: LLVM IR -> object file -> position independent code blob.
 	struct JITModule
 	{
-		JITModule() {
-			objectLayer = std::make_unique<llvm::orc::LegacyRTDyldObjectLinkingLayer>(ES,[this](llvm::orc::VModuleKey K) {
-									return llvm::orc::LegacyRTDyldObjectLinkingLayer::Resources{
-										unitmemorymanager, std::make_shared<llvm::orc::NullResolver>()
-										};
-							  },
-							  [](llvm::orc::VModuleKey, const llvm::object::ObjectFile &Obj, const llvm::RuntimeDyld::LoadedObjectInfo &o) {
-								  //nothing to do
-							  },
-							  [this](llvm::orc::VModuleKey, const llvm::object::ObjectFile &Obj, const llvm::RuntimeDyld::LoadedObjectInfo &o) {
-									for(auto symbolSizePair : llvm::object::computeSymbolSizes(Obj)) {
-										auto symbol = symbolSizePair.first;
-										auto name = symbol.getName();
-										auto address = symbol.getAddress();
-										if(symbol.getType() && symbol.getType().get() == llvm::object::SymbolRef::ST_Function && name && address) {
-											Uptr loadedAddress = Uptr(*address);
-											auto symbolSection = symbol.getSection();
-											if(symbolSection)
-												loadedAddress += (Uptr)o.getSectionLoadAddress(*symbolSection.get());
-											Uptr functionDefIndex;
-											if(getFunctionIndexFromExternalName(name->data(),functionDefIndex))
-												function_to_offsets[functionDefIndex] = loadedAddress-(uintptr_t)unitmemorymanager->code->data();
-#if PRINT_DISASSEMBLY
-											disassembleFunction((U8*)loadedAddress, symbolSizePair.second);
-#endif
-										} else if(symbol.getType() && symbol.getType().get() == llvm::object::SymbolRef::ST_Data && name && *name == getTableSymbolName()) {
-											Uptr loadedAddress = Uptr(*address);
-											auto symbolSection = symbol.getSection();
-											if(symbolSection)
-												loadedAddress += (Uptr)o.getSectionLoadAddress(*symbolSection.get());
-											table_offset = loadedAddress-(uintptr_t)unitmemorymanager->code->data();
-										}
-									}
-							  }
-							  );
-			objectLayer->setProcessAllSections(true);
-			compileLayer = std::make_unique<CompileLayer>(*objectLayer,llvm::orc::SimpleCompiler(*targetMachine));
-		}
-
 		void compile(llvm::Module* llvmModule);
 
 		std::shared_ptr<UnitMemoryManager> unitmemorymanager = std::make_shared<UnitMemoryManager>();
@@ -214,15 +187,8 @@ namespace LLVMJIT
 		std::vector<uint8_t> final_pic_code;
 		uintptr_t table_offset = 0;
 
-		~JITModule()
-		{
-		}
 	private:
-		typedef llvm::orc::LegacyIRCompileLayer<llvm::orc::LegacyRTDyldObjectLinkingLayer, llvm::orc::SimpleCompiler> CompileLayer;
-
-		llvm::orc::ExecutionSession ES;
-		std::unique_ptr<llvm::orc::LegacyRTDyldObjectLinkingLayer> objectLayer;
-		std::unique_ptr<CompileLayer> compileLayer;
+		void harvestSymbols(const llvm::object::ObjectFile& objectFile, const llvm::RuntimeDyld::LoadedObjectInfo& loadedObject);
 	};
 
 	static Uptr printedModuleId = 0;
@@ -231,7 +197,7 @@ namespace LLVMJIT
 	{
 		std::error_code errorCode;
 		std::string augmentedFilename = std::string(filename) + std::to_string(printedModuleId++) + ".ll";
-		llvm::raw_fd_ostream dumpFileStream(augmentedFilename,errorCode,llvm::sys::fs::OpenFlags::F_Text);
+		llvm::raw_fd_ostream dumpFileStream(augmentedFilename,errorCode,llvm::sys::fs::OF_Text);
 		llvmModule->print(dumpFileStream,nullptr);
 		///Log::printf(Log::Category::debug,"Dumped LLVM module to: %s\n",augmentedFilename.c_str());
 	}
@@ -252,26 +218,101 @@ namespace LLVMJIT
 			///Log::printf(Log::Category::debug,"Verified LLVM module\n");
 		}
 
-		auto fpm = new llvm::legacy::FunctionPassManager(llvmModule);
-		fpm->add(llvm::createPromoteMemoryToRegisterPass());
-		fpm->add(llvm::createInstructionCombiningPass());
-		fpm->add(llvm::createCFGSimplificationPass());
-		fpm->add(llvm::createJumpThreadingPass());
-		fpm->add(llvm::createConstantPropagationPass());
-		fpm->doInitialization();
+		// The same function pipeline as with LLVM 11 (legacy pass manager), on the new pass manager:
+		// mem2reg, instcombine, simplifycfg, jump threading, and InstSimplify in place of the removed
+		// ConstantPropagation pass (LLVM 12 release notes name InstSimplify as its replacement).
+		// No TargetMachine is given to the PassBuilder, as the legacy pipeline had no target analysis either.
+		{
+			llvm::LoopAnalysisManager lam;
+			llvm::FunctionAnalysisManager fam;
+			llvm::CGSCCAnalysisManager cgam;
+			llvm::ModuleAnalysisManager mam;
+			llvm::PassBuilder passBuilder;
+			passBuilder.registerModuleAnalyses(mam);
+			passBuilder.registerCGSCCAnalyses(cgam);
+			passBuilder.registerFunctionAnalyses(fam);
+			passBuilder.registerLoopAnalyses(lam);
+			passBuilder.crossRegisterProxies(lam, fam, cgam, mam);
 
-		for(auto functionIt = llvmModule->begin();functionIt != llvmModule->end();++functionIt)
-		{ fpm->run(*functionIt); }
-		delete fpm;
+			llvm::FunctionPassManager fpm;
+			fpm.addPass(llvm::PromotePass());
+			fpm.addPass(llvm::InstCombinePass());
+			fpm.addPass(llvm::SimplifyCFGPass());
+			fpm.addPass(llvm::JumpThreadingPass());
+			fpm.addPass(llvm::InstSimplifyPass());
+
+			llvm::ModulePassManager mpm;
+			mpm.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(fpm)));
+			mpm.run(*llvmModule, mam);
+		}
 
 		if(DUMP_OPTIMIZED_MODULE) { printModule(llvmModule,"llvmOptimizedDump"); }
 
-		llvm::orc::VModuleKey K = ES.allocateVModule();
+		// Machine code for the whole module as an ELF object in memory, emitted the way ORC's SimpleCompiler
+		// did it with LLVM 11 (addPassesToEmitMC).
 		std::unique_ptr<llvm::Module> mod(llvmModule);
-		WAVM_ASSERT_THROW(!compileLayer->addModule(K, std::move(mod)));
-		WAVM_ASSERT_THROW(!compileLayer->emitAndFinalize(K));
+		llvm::SmallVector<char, 0> objectBytes;
+		{
+			llvm::raw_svector_ostream objectStream(objectBytes);
+			llvm::legacy::PassManager codegen;
+			llvm::MCContext* mcContext;
+			if(targetMachine->addPassesToEmitMC(codegen, mcContext, objectStream))
+				Errors::fatalf("EOS VM OC: target cannot emit machine code\n");
+			codegen.run(*mod);
+		}
+		auto objectFile = llvm::object::ObjectFile::createObjectFile(llvm::MemoryBufferRef(llvm::StringRef(objectBytes.data(), objectBytes.size()), "eosvmoc"));
+		if(!objectFile)
+			Errors::fatalf("EOS VM OC: cannot parse the emitted object file: %s\n", llvm::toString(objectFile.takeError()).c_str());
 
+		// Link it into the memory manager's single buffer.
+		NullResolver resolver;
+		llvm::RuntimeDyld dyld(*unitmemorymanager, resolver);
+		dyld.setProcessAllSections(true);
+		auto loadedObject = dyld.loadObject(**objectFile);
+		if(dyld.hasError())
+			Errors::fatalf("EOS VM OC: loading the object failed: %s\n", dyld.getErrorString().str().c_str());
+		dyld.resolveRelocations();
+		if(dyld.hasError())
+			Errors::fatalf("EOS VM OC: linking failed: %s\n", dyld.getErrorString().str().c_str());
+		unitmemorymanager->finalizeMemory();
+
+		harvestSymbols(**objectFile, *loadedObject);
 		final_pic_code = std::move(*unitmemorymanager->code);
+	}
+
+	template<typename T>
+	static T expect(llvm::Expected<T> value, const char* what) {
+		if(!value)
+			Errors::fatalf("EOS VM OC: %s: %s\n", what, llvm::toString(value.takeError()).c_str());
+		return std::move(*value);
+	}
+
+	// Offsets of the wasm functions and of the table inside the code blob.
+	void JITModule::harvestSymbols(const llvm::object::ObjectFile& objectFile, const llvm::RuntimeDyld::LoadedObjectInfo& loadedObject)
+	{
+		const uintptr_t codeStart = (uintptr_t)unitmemorymanager->code->data();
+		for(auto symbolSizePair : llvm::object::computeSymbolSizes(objectFile)) {
+			const llvm::object::SymbolRef& symbol = symbolSizePair.first;
+			const auto type = expect(symbol.getType(), "symbol type");
+			const bool isFunction = type == llvm::object::SymbolRef::ST_Function;
+			const bool isData = type == llvm::object::SymbolRef::ST_Data;
+			if(!isFunction && !isData)
+				continue;
+			const llvm::StringRef name = expect(symbol.getName(), "symbol name");
+			const uint64_t address = expect(symbol.getAddress(), "symbol address");
+			const auto section = expect(symbol.getSection(), "symbol section");
+			const uintptr_t loadedAddress = address + (section == objectFile.section_end() ? 0 : loadedObject.getSectionLoadAddress(*section));
+
+			Uptr functionDefIndex;
+			if(isFunction && getFunctionIndexFromExternalName(name.str().c_str(),functionDefIndex)) {
+				function_to_offsets[functionDefIndex] = loadedAddress - codeStart;
+#if PRINT_DISASSEMBLY
+				disassembleFunction((U8*)loadedAddress, symbolSizePair.second);
+#endif
+			} else if(isData && name == getTableSymbolName()) {
+				table_offset = loadedAddress - codeStart;
+			}
+		}
 	}
 
 	instantiated_code instantiateModule(const IR::Module& module, uint64_t stack_size_limit, size_t generated_code_size_limit)
@@ -305,11 +346,7 @@ namespace LLVMJIT
 
 		unsigned num_functions_stack_size_found = 0;
 		for(const auto& stacksizes : jitModule->unitmemorymanager->stack_sizes) {
-#if LLVM_VERSION_MAJOR < 10
-			using de_offset_t = uint32_t;
-#else
 			using de_offset_t = uint64_t;
-#endif
 			llvm::DataExtractor ds(llvm::StringRef(reinterpret_cast<const char*>(stacksizes.data()), stacksizes.size()), true, 8);
 			de_offset_t offset = 0;
 
@@ -325,6 +362,8 @@ namespace LLVMJIT
 			}
 		}
 		if(num_functions_stack_size_found != module.functions.defs.size())
+			_exit(1);
+		if(jitModule->function_to_offsets.size() != module.functions.defs.size())
 			_exit(1);
 		if(jitModule->final_pic_code.size() >= generated_code_size_limit)
 			_exit(1);

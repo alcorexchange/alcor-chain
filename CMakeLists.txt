@@ -73,8 +73,9 @@ if(ENABLE_OC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT WIN32)
       # EOS VM OC requires LLVM, but move the check up here to a central location so that the EosioTester.cmakes
       # can be created with the exact version found
       find_package(LLVM REQUIRED CONFIG)
-      if(LLVM_VERSION_MAJOR VERSION_LESS 7 OR LLVM_VERSION_MAJOR VERSION_GREATER_EQUAL 12)
-	      message(FATAL_ERROR "Spring requires an LLVM version 7 through 11")
+      # one LLVM version, the one EOS VM OC codegen is validated with
+      if(NOT LLVM_VERSION_MAJOR VERSION_EQUAL 18)
+	      message(FATAL_ERROR "EOS VM OC requires LLVM 18, found ${LLVM_PACKAGE_VERSION}")
       endif()
    endif()
 endif()

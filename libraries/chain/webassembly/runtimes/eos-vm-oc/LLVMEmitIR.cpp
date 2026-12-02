@@ -36,7 +36,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/DataTypes.h"
 #include "llvm/Support/TargetSelect.h"
-#include "llvm/Support/Host.h"
+#include "llvm/TargetParser/Host.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/IR/DIBuilder.h"
@@ -89,7 +89,8 @@ namespace LLVMJIT
 	llvm::Type* llvmF64Type;
 	llvm::Type* llvmVoidType;
 	llvm::Type* llvmBoolType;
-	llvm::Type* llvmI8PtrType;
+	llvm::PointerType* llvmI8PtrType;     // pointer in the default address space
+	llvm::PointerType* llvmGSPtrType;     // pointer relative to the GS segment (address space 256)
 
 	llvm::Constant* typedZeroConstants[(Uptr)ValueType::num];
 
@@ -132,7 +133,8 @@ namespace LLVMJIT
 		std::vector<llvm::Function*> functionDefs;
 		std::vector<size_t> importedFunctionOffsets;
 		std::vector<llvm::Constant*> globals;
-		llvm::GlobalVariable* defaultTablePointer;
+		llvm::GlobalVariable* defaultTablePointer = nullptr;
+		llvm::StructType* tableElementType = nullptr;   // {type id i8*, code offset i64}
 		llvm::Constant* defaultTableMaxElementIndex;
 		llvm::Constant* defaultMemoryBase;
 		llvm::Constant* depthCounter;
@@ -166,7 +168,7 @@ namespace LLVMJIT
 		llvm::Function* llvmFunction;
 		llvm::IRBuilder<> irBuilder;
 
-		std::vector<llvm::Value*> localPointers;
+		std::vector<llvm::AllocaInst*> localPointers;
 
 		llvm::DISubprogram* diFunction;
 
@@ -304,7 +306,7 @@ namespace LLVMJIT
 		}
 		
 		// Bounds checks and converts a memory operation I32 address operand to a LLVM pointer.
-		llvm::Value* coerceByteIndexToPointer(llvm::Value* byteIndex,U32 offset,llvm::Type* memoryType)
+		llvm::Value* coerceByteIndexToPointer(llvm::Value* byteIndex,U32 offset)
 		{
 
 			// On a 64 bit runtime, if the address is 32-bits, zext it to 64-bits.
@@ -319,10 +321,7 @@ namespace LLVMJIT
 				byteIndex = irBuilder.CreateAdd(byteIndex,irBuilder.CreateZExt(emitLiteral(offset),llvmI64Type));
 			}
 
-			// Cast the pointer to the appropriate type.
-			auto bytePointer = irBuilder.CreateInBoundsGEP(moduleContext.defaultMemoryBase, byteIndex);
-
-			return irBuilder.CreatePointerCast(bytePointer,memoryType->getPointerTo(256));
+			return irBuilder.CreateInBoundsGEP(llvmI8Type, moduleContext.defaultMemoryBase, byteIndex);
 		}
 
 		// Traps a divide-by-zero
@@ -347,25 +346,24 @@ namespace LLVMJIT
 				"eosvmoc_internal.div0_or_overflow",FunctionType::get(),{});
 		}
 
-		//llvm11 removed inferring the function type automatically, plumb CreateCalls through here as done for 10 & earlier
-		llvm::CallInst* createCall(llvm::Value* Callee, llvm::ArrayRef<llvm::Value*> Args) {
-			auto* PTy = llvm::cast<llvm::PointerType>(Callee->getType());
-			auto* FTy = llvm::cast<llvm::FunctionType>(PTy->getElementType());
-			return irBuilder.CreateCall(FTy, Callee, Args);
+		// Pointers carry no type, so every call names the function type explicitly.
+		llvm::CallInst* createCall(llvm::FunctionType* functionType, llvm::Value* callee, llvm::ArrayRef<llvm::Value*> args) {
+			return irBuilder.CreateCall(functionType, callee, args);
 		}
 
-		llvm::Value* getLLVMIntrinsic(const std::initializer_list<llvm::Type*>& argTypes,llvm::Intrinsic::ID id)
+		llvm::CallInst* callLLVMIntrinsic(const std::initializer_list<llvm::Type*>& argTypes,llvm::Intrinsic::ID id,llvm::ArrayRef<llvm::Value*> args)
 		{
-			return llvm::Intrinsic::getDeclaration(moduleContext.llvmModule,id,llvm::ArrayRef<llvm::Type*>(argTypes.begin(),argTypes.end()));
+			llvm::Function* intrinsic = llvm::Intrinsic::getDeclaration(moduleContext.llvmModule,id,llvm::ArrayRef<llvm::Type*>(argTypes.begin(),argTypes.end()));
+			return createCall(intrinsic->getFunctionType(), intrinsic, args);
 		}
 		
 		// Emits a call to a WAVM intrinsic function.
 		llvm::Value* emitRuntimeIntrinsic(const char* intrinsicName,const FunctionType* intrinsicType,const std::initializer_list<llvm::Value*>& args)
 		{
 			const eosio::chain::eosvmoc::intrinsic_entry& ie = eosio::chain::eosvmoc::get_intrinsic_map().at(intrinsicName);
-			llvm::Value* ic = irBuilder.CreateLoad( emitLiteralPointer((void*)(OFFSET_OF_FIRST_INTRINSIC-ie.ordinal*8), llvmI64Type->getPointerTo(256)) );
-			llvm::Value* itp = irBuilder.CreateIntToPtr(ic, asLLVMType(ie.type)->getPointerTo());
-			return createCall(itp,llvm::ArrayRef<llvm::Value*>(args.begin(),args.end()));
+			llvm::Value* ic = irBuilder.CreateLoad( llvmI64Type, emitLiteralPointer((void*)(OFFSET_OF_FIRST_INTRINSIC-ie.ordinal*8), llvmGSPtrType) );
+			llvm::Value* itp = irBuilder.CreateIntToPtr(ic, llvmI8PtrType);
+			return createCall(asLLVMType(ie.type),itp,llvm::ArrayRef<llvm::Value*>(args.begin(),args.end()));
 		}
 
 		// A helper function to emit a conditional call to a non-returning intrinsic function.
@@ -701,8 +699,8 @@ namespace LLVMJIT
 			if(imm.functionIndex < moduleContext.importedFunctionOffsets.size())
 			{
 				calleeType = module.types[module.functions.imports[imm.functionIndex].type.index];
-				llvm::Value* ic = irBuilder.CreateLoad( emitLiteralPointer((void*)(OFFSET_OF_FIRST_INTRINSIC-moduleContext.importedFunctionOffsets[imm.functionIndex]*8), llvmI64Type->getPointerTo(256)) );
-				callee = irBuilder.CreateIntToPtr(ic, asLLVMType(calleeType)->getPointerTo());
+				llvm::Value* ic = irBuilder.CreateLoad( llvmI64Type, emitLiteralPointer((void*)(OFFSET_OF_FIRST_INTRINSIC-moduleContext.importedFunctionOffsets[imm.functionIndex]*8), llvmGSPtrType) );
+				callee = irBuilder.CreateIntToPtr(ic, llvmI8PtrType);
 				isExit = module.functions.imports[imm.functionIndex].moduleName == "env" && module.functions.imports[imm.functionIndex].exportName == "eosio_exit";
 				isMemcpy = module.functions.imports[imm.functionIndex].moduleName == "env" && module.functions.imports[imm.functionIndex].exportName == "memcpy";
 			}
@@ -727,9 +725,9 @@ namespace LLVMJIT
 					const unsigned sz_value = const_memcpy_sz->getZExtValue();
 					llvm::IntegerType* type_of_memcpy_width = llvm::Type::getIntNTy(context, sz_value*8);
 
-					llvm::Value* load_pointer = coerceByteIndexToPointer(llvmArgs[1],0,type_of_memcpy_width);
-					llvm::Value* store_pointer = coerceByteIndexToPointer(llvmArgs[0],0,type_of_memcpy_width);
-					irBuilder.CreateStore(irBuilder.CreateLoad(load_pointer), store_pointer, true);
+					llvm::Value* load_pointer = coerceByteIndexToPointer(llvmArgs[1],0);
+					llvm::Value* store_pointer = coerceByteIndexToPointer(llvmArgs[0],0);
+					irBuilder.CreateStore(irBuilder.CreateLoad(type_of_memcpy_width, load_pointer), store_pointer, true);
 
 					emitRuntimeIntrinsic("eosvmoc_internal.check_memcpy_params",
 					                     FunctionType::get(ResultType::none,{ValueType::i32,ValueType::i32,ValueType::i32}),
@@ -740,7 +738,7 @@ namespace LLVMJIT
 			}
 
 			// Call the function.
-			auto result = createCall(callee,llvm::ArrayRef<llvm::Value*>(llvmArgs,calleeType->parameters.size()));
+			auto result = createCall(asLLVMType(calleeType),callee,llvm::ArrayRef<llvm::Value*>(llvmArgs,calleeType->parameters.size()));
 			if(isExit) {
 				irBuilder.CreateUnreachable();
 				enterUnreachable();
@@ -754,7 +752,7 @@ namespace LLVMJIT
 			WAVM_ASSERT_THROW(imm.type.index < module.types.size());
 			
 			auto calleeType = module.types[imm.type.index];
-			auto functionPointerType = asLLVMType(calleeType)->getPointerTo();
+			auto llvmFunctionType = asLLVMType(calleeType);
 
 			// Compile the function index.
 			auto tableElementIndex = pop();
@@ -772,9 +770,9 @@ namespace LLVMJIT
 				"eosvmoc_internal.indirect_call_oob",FunctionType::get(),{});
 
 			// Load the type for this table entry.
-			auto tablePointer = irBuilder.CreateInBoundsGEP(moduleContext.defaultTablePointer, {emitLiteral(0), emitLiteral(0)});
-			auto functionTypePointerPointer = irBuilder.CreateInBoundsGEP(tablePointer, {functionIndexZExt, emitLiteral((U32)0)});
-			auto functionTypePointer = irBuilder.CreateLoad(functionTypePointerPointer);
+			auto tablePointer = irBuilder.CreateInBoundsGEP(moduleContext.defaultTablePointer->getValueType(), moduleContext.defaultTablePointer, {emitLiteral(0), emitLiteral(0)});
+			auto functionTypePointerPointer = irBuilder.CreateInBoundsGEP(moduleContext.tableElementType, tablePointer, {functionIndexZExt, emitLiteral((U32)0)});
+			auto functionTypePointer = irBuilder.CreateLoad(llvmI8PtrType, functionTypePointerPointer);
 			auto llvmCalleeType = emitLiteralPointer(calleeType,llvmI8PtrType);
 			
 			// If the function type doesn't match, trap.
@@ -787,19 +785,19 @@ namespace LLVMJIT
 			//If the WASM only contains table elements to function definitions internal to the wasm, we can take a
 			// simple and approach
 			if(moduleContext.tableOnlyHasDefinedFuncs) {
-				auto functionPointerPointer = irBuilder.CreateInBoundsGEP(tablePointer, {functionIndexZExt, emitLiteral((U32)1)});
-				auto functionInfo = irBuilder.CreateLoad(functionPointerPointer);  //offset of code
-				llvm::Value* running_code_start = irBuilder.CreateLoad(emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(running_code_base), llvmI64Type->getPointerTo(256)));
+				auto functionPointerPointer = irBuilder.CreateInBoundsGEP(moduleContext.tableElementType, tablePointer, {functionIndexZExt, emitLiteral((U32)1)});
+				auto functionInfo = irBuilder.CreateLoad(llvmI64Type, functionPointerPointer);  //offset of code
+				llvm::Value* running_code_start = irBuilder.CreateLoad(llvmI64Type, emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(running_code_base), llvmGSPtrType));
 				llvm::Value* offset_from_start = irBuilder.CreateAdd(running_code_start, functionInfo);
-				llvm::Value* ptr_cast = irBuilder.CreateIntToPtr(offset_from_start, functionPointerType);
-				auto result = createCall(ptr_cast,llvm::ArrayRef<llvm::Value*>(llvmArgs,calleeType->parameters.size()));
+				llvm::Value* ptr_cast = irBuilder.CreateIntToPtr(offset_from_start, llvmI8PtrType);
+				auto result = createCall(llvmFunctionType,ptr_cast,llvm::ArrayRef<llvm::Value*>(llvmArgs,calleeType->parameters.size()));
 
 				// Push the result on the operand stack.
 				if(calleeType->ret != ResultType::none) { push(result); }
 			}
 			else {
-				auto functionPointerPointer = irBuilder.CreateInBoundsGEP(tablePointer, {functionIndexZExt, emitLiteral((U32)1)});
-				auto functionInfo = irBuilder.CreateLoad(functionPointerPointer);  //offset of code
+				auto functionPointerPointer = irBuilder.CreateInBoundsGEP(moduleContext.tableElementType, tablePointer, {functionIndexZExt, emitLiteral((U32)1)});
+				auto functionInfo = irBuilder.CreateLoad(llvmI64Type, functionPointerPointer);  //offset of code
 
 				auto is_intrnsic = irBuilder.CreateICmpSLT(functionInfo, typedZeroConstants[(Uptr)ValueType::i64]);
 
@@ -812,24 +810,24 @@ namespace LLVMJIT
 				irBuilder.SetInsertPoint(is_intrinsic_block);
 				llvm::Value* intrinsic_start = emitLiteral((I64)OFFSET_OF_FIRST_INTRINSIC);
 				llvm::Value* intrinsic_offset = irBuilder.CreateAdd(intrinsic_start, functionInfo);
-				llvm::Value* intrinsic_ptr = irBuilder.CreateLoad(irBuilder.CreateIntToPtr(intrinsic_offset, llvmI64Type->getPointerTo(256)));
+				llvm::Value* intrinsic_ptr = irBuilder.CreateLoad(llvmI64Type, irBuilder.CreateIntToPtr(intrinsic_offset, llvmGSPtrType));
 				irBuilder.CreateBr(continuation_block);
 
-				llvmFunction->getBasicBlockList().push_back(is_code_offset_block);
+				is_code_offset_block->insertInto(llvmFunction);
 				irBuilder.SetInsertPoint(is_code_offset_block);
-				llvm::Value* running_code_start = irBuilder.CreateLoad(emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(running_code_base), llvmI64Type->getPointerTo(256)));
+				llvm::Value* running_code_start = irBuilder.CreateLoad(llvmI64Type, emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(running_code_base), llvmGSPtrType));
 				llvm::Value* offset_from_start = irBuilder.CreateAdd(running_code_start, functionInfo);
 				irBuilder.CreateBr(continuation_block);
 
-				llvmFunction->getBasicBlockList().push_back(continuation_block);
+				continuation_block->insertInto(llvmFunction);
 				irBuilder.SetInsertPoint(continuation_block);
 
 				llvm::PHINode* PN = irBuilder.CreatePHI(llvmI64Type, 2, "indirecttypephi");
 				PN->addIncoming(intrinsic_ptr, is_intrinsic_block);
 				PN->addIncoming(offset_from_start, is_code_offset_block);
 
-				llvm::Value* ptr_cast = irBuilder.CreateIntToPtr(PN, functionPointerType);
-				auto result = createCall(ptr_cast,llvm::ArrayRef<llvm::Value*>(llvmArgs,calleeType->parameters.size()));
+				llvm::Value* ptr_cast = irBuilder.CreateIntToPtr(PN, llvmI8PtrType);
+				auto result = createCall(llvmFunctionType,ptr_cast,llvm::ArrayRef<llvm::Value*>(llvmArgs,calleeType->parameters.size()));
 
 				// Push the result on the operand stack.
 				if(calleeType->ret != ResultType::none) { push(result); }
@@ -843,44 +841,53 @@ namespace LLVMJIT
 		void get_local(GetOrSetVariableImm<false> imm)
 		{
 			WAVM_ASSERT_THROW(imm.variableIndex < localPointers.size());
-			push(irBuilder.CreateLoad(localPointers[imm.variableIndex]));
+			llvm::AllocaInst* local = localPointers[imm.variableIndex];
+			push(irBuilder.CreateLoad(local->getAllocatedType(),local));
 		}
 		void set_local(GetOrSetVariableImm<false> imm)
 		{
 			WAVM_ASSERT_THROW(imm.variableIndex < localPointers.size());
-			auto value = irBuilder.CreateBitCast(pop(),localPointers[imm.variableIndex]->getType()->getPointerElementType());
-			irBuilder.CreateStore(value,localPointers[imm.variableIndex]);
+			llvm::AllocaInst* local = localPointers[imm.variableIndex];
+			auto value = irBuilder.CreateBitCast(pop(),local->getAllocatedType());
+			irBuilder.CreateStore(value,local);
 		}
-		llvm::Value* get_mutable_global_ptr(llvm::Value* global) {
-			if(global->getType()->isStructTy()) {
-			llvm::Value* globalsBasePtr = irBuilder.CreateExtractValue(global, 0);
-			        return irBuilder.CreateInBoundsGEP(irBuilder.CreateLoad(globalsBasePtr), irBuilder.CreateExtractValue(global, 1));
-			} else if(global->getType()->isPointerTy()) {
-			        return global;
-			} else {
-			        return nullptr;
-			}
-	        }
 		void tee_local(GetOrSetVariableImm<false> imm)
 		{
 			WAVM_ASSERT_THROW(imm.variableIndex < localPointers.size());
-			auto value = irBuilder.CreateBitCast(getTopValue(),localPointers[imm.variableIndex]->getType()->getPointerElementType());
-			irBuilder.CreateStore(value,get_mutable_global_ptr(localPointers[imm.variableIndex]));
+			llvm::AllocaInst* local = localPointers[imm.variableIndex];
+			auto value = irBuilder.CreateBitCast(getTopValue(),local->getAllocatedType());
+			irBuilder.CreateStore(value,local);
 		}
-		
+
+		llvm::Type* globalValueType(Uptr globalIndex) {
+			return asLLVMType(module.globals.defs[globalIndex].type.valueType);
+		}
+		// Pointer to a mutable global: either a constant GS-relative address (first globals, in the prologue), or
+		// {GS-relative address of the globals array pointer, index in it}. Immutable globals are constants: nullptr.
+		llvm::Value* get_mutable_global_ptr(Uptr globalIndex) {
+			llvm::Value* global = moduleContext.globals[globalIndex];
+			if(global->getType()->isStructTy()) {
+				llvm::Value* globalsBasePtr = irBuilder.CreateExtractValue(global, 0);
+				return irBuilder.CreateInBoundsGEP(globalValueType(globalIndex), irBuilder.CreateLoad(llvmI8PtrType, globalsBasePtr), irBuilder.CreateExtractValue(global, 1));
+			} else if(global->getType()->isPointerTy()) {
+				return global;
+			} else {
+				return nullptr;
+			}
+		}
 		void get_global(GetOrSetVariableImm<true> imm)
 		{
 			WAVM_ASSERT_THROW(imm.variableIndex < moduleContext.globals.size());
-			if(auto* p = get_mutable_global_ptr(moduleContext.globals[imm.variableIndex]))
-				push(irBuilder.CreateLoad(p));
+			if(auto* p = get_mutable_global_ptr(imm.variableIndex))
+				push(irBuilder.CreateLoad(globalValueType(imm.variableIndex),p));
 			else
 				push(moduleContext.globals[imm.variableIndex]);
 		}
 		void set_global(GetOrSetVariableImm<true> imm)
 		{
 			WAVM_ASSERT_THROW(imm.variableIndex < moduleContext.globals.size());
-			auto value = irBuilder.CreateBitCast(pop(),moduleContext.globals[imm.variableIndex]->getType()->getPointerElementType());
-			irBuilder.CreateStore(value,get_mutable_global_ptr(moduleContext.globals[imm.variableIndex]));
+			auto value = irBuilder.CreateBitCast(pop(),globalValueType(imm.variableIndex));
+			irBuilder.CreateStore(value,get_mutable_global_ptr(imm.variableIndex));
 		}
 
 		//
@@ -901,9 +908,8 @@ namespace LLVMJIT
 		void current_memory(MemoryImm)
 		{
 			auto offset = emitLiteral((I32)OFFSET_OF_CONTROL_BLOCK_MEMBER(current_linear_memory_pages));
-			auto bytePointer = irBuilder.CreateInBoundsGEP(moduleContext.defaultMemoryBase, offset);
-			auto ptrTo = irBuilder.CreatePointerCast(bytePointer,llvmI32Type->getPointerTo(256));
-			auto load = irBuilder.CreateLoad(ptrTo);
+			auto pointer = irBuilder.CreateInBoundsGEP(llvmI8Type, moduleContext.defaultMemoryBase, offset);
+			auto load = irBuilder.CreateLoad(llvmI32Type, pointer);
 			push(load);
 		}
 
@@ -922,8 +928,8 @@ namespace LLVMJIT
 			void valueTypeId##_##name(LoadOrStoreImm<naturalAlignmentLog2> imm) \
 			{ \
 				auto byteIndex = pop(); \
-				auto pointer = coerceByteIndexToPointer(byteIndex,imm.offset,llvmMemoryType); \
-				auto load = irBuilder.CreateLoad(pointer); \
+				auto pointer = coerceByteIndexToPointer(byteIndex,imm.offset); \
+				auto load = irBuilder.CreateLoad(llvmMemoryType,pointer); \
 				load->setAlignment(alignmentParam); \
 				load->setVolatile(true); \
 				push(conversionOp(load,asLLVMType(ValueType::valueTypeId))); \
@@ -933,7 +939,7 @@ namespace LLVMJIT
 			{ \
 				auto value = pop(); \
 				auto byteIndex = pop(); \
-				auto pointer = coerceByteIndexToPointer(byteIndex,imm.offset,llvmMemoryType); \
+				auto pointer = coerceByteIndexToPointer(byteIndex,imm.offset); \
 				auto memoryValue = conversionOp(value,llvmMemoryType); \
 				auto store = irBuilder.CreateStore(memoryValue,pointer); \
 				store->setVolatile(true); \
@@ -942,13 +948,7 @@ namespace LLVMJIT
 
 		llvm::Value* identityConversion(llvm::Value* value,llvm::Type* type) { return value; }
 
-#if LLVM_VERSION_MAJOR < 10
-   #define LOAD_STORE_ALIGNMENT_PARAM 1
-#elif LLVM_VERSION_MAJOR == 10
-   #define LOAD_STORE_ALIGNMENT_PARAM llvm::MaybeAlign(1)
-#else
-   #define LOAD_STORE_ALIGNMENT_PARAM llvm::Align(1)
-#endif
+#define LOAD_STORE_ALIGNMENT_PARAM llvm::Align(1)
 
 		EMIT_LOAD_OP(i32,load8_s,llvmI8Type,0,irBuilder.CreateSExt,LOAD_STORE_ALIGNMENT_PARAM)  EMIT_LOAD_OP(i32,load8_u,llvmI8Type,0,irBuilder.CreateZExt,LOAD_STORE_ALIGNMENT_PARAM)
 		EMIT_LOAD_OP(i32,load16_s,llvmI16Type,1,irBuilder.CreateSExt,LOAD_STORE_ALIGNMENT_PARAM) EMIT_LOAD_OP(i32,load16_u,llvmI16Type,1,irBuilder.CreateZExt,LOAD_STORE_ALIGNMENT_PARAM)
@@ -1076,7 +1076,7 @@ namespace LLVMJIT
 		static llvm::Value* getNonConstantZero(llvm::IRBuilder<>& irBuilder, llvm::Constant* zero) {
 			llvm::Value* zeroAlloca = irBuilder.CreateAlloca(zero->getType(), nullptr, "nonConstantZero");
 			irBuilder.CreateStore(zero, zeroAlloca);
-			return irBuilder.CreateLoad(zeroAlloca);
+			return irBuilder.CreateLoad(zero->getType(), zeroAlloca);
 		}
 
 		#define EMIT_INT_COMPARE_OP(name, llvmSourceType, llvmDestType, valueType, emitCode)                  \
@@ -1094,18 +1094,6 @@ namespace LLVMJIT
 			EMIT_INT_COMPARE_OP(i32_##name, llvmI32Type, llvmI32Type, ValueType::i32, emitCode)             \
 			EMIT_INT_COMPARE_OP(i64_##name, llvmI64Type, llvmI32Type, ValueType::i64, emitCode)
 
-#if LLVM_VERSION_MAJOR < 9
-		EMIT_INT_COMPARE(eq, irBuilder.CreateICmpEQ(left, right))
-		EMIT_INT_COMPARE(ne, irBuilder.CreateICmpNE(left, right))
-		EMIT_INT_COMPARE(lt_s, irBuilder.CreateICmpSLT(left, right))
-		EMIT_INT_COMPARE(lt_u, irBuilder.CreateICmpULT(left, right))
-		EMIT_INT_COMPARE(le_s, irBuilder.CreateICmpSLE(left, right))
-		EMIT_INT_COMPARE(le_u, irBuilder.CreateICmpULE(left, right))
-		EMIT_INT_COMPARE(gt_s, irBuilder.CreateICmpSGT(left, right))
-		EMIT_INT_COMPARE(gt_u, irBuilder.CreateICmpUGT(left, right))
-		EMIT_INT_COMPARE(ge_s, irBuilder.CreateICmpSGE(left, right))
-		EMIT_INT_COMPARE(ge_u, irBuilder.CreateICmpUGE(left, right))
-#else
 		EMIT_INT_BINARY_OP(eq, coerceBoolToI32(irBuilder.CreateICmpEQ(left, right)))	
 		EMIT_INT_BINARY_OP(ne, coerceBoolToI32(irBuilder.CreateICmpNE(left, right)))	
 		EMIT_INT_BINARY_OP(lt_s, coerceBoolToI32(irBuilder.CreateICmpSLT(left, right)))	
@@ -1116,11 +1104,10 @@ namespace LLVMJIT
 		EMIT_INT_BINARY_OP(gt_u, coerceBoolToI32(irBuilder.CreateICmpUGT(left, right)))	
 		EMIT_INT_BINARY_OP(ge_s, coerceBoolToI32(irBuilder.CreateICmpSGE(left, right)))	
 		EMIT_INT_BINARY_OP(ge_u, coerceBoolToI32(irBuilder.CreateICmpUGE(left, right)))
-#endif
 
-		EMIT_INT_UNARY_OP(clz,createCall(getLLVMIntrinsic({operand->getType()},llvm::Intrinsic::ctlz),llvm::ArrayRef<llvm::Value*>({operand,emitLiteral(false)})))
-		EMIT_INT_UNARY_OP(ctz,createCall(getLLVMIntrinsic({operand->getType()},llvm::Intrinsic::cttz),llvm::ArrayRef<llvm::Value*>({operand,emitLiteral(false)})))
-		EMIT_INT_UNARY_OP(popcnt,createCall(getLLVMIntrinsic({operand->getType()},llvm::Intrinsic::ctpop),llvm::ArrayRef<llvm::Value*>({operand})))
+		EMIT_INT_UNARY_OP(clz,callLLVMIntrinsic({operand->getType()},llvm::Intrinsic::ctlz,{operand,emitLiteral(false)}))
+		EMIT_INT_UNARY_OP(ctz,callLLVMIntrinsic({operand->getType()},llvm::Intrinsic::cttz,{operand,emitLiteral(false)}))
+		EMIT_INT_UNARY_OP(popcnt,callLLVMIntrinsic({operand->getType()},llvm::Intrinsic::ctpop,{operand}))
 		EMIT_INT_UNARY_OP(eqz,coerceBoolToI32(irBuilder.CreateICmpEQ(operand,typedZeroConstants[(Uptr)type])))
 
 		//
@@ -1131,11 +1118,11 @@ namespace LLVMJIT
 		EMIT_FP_BINARY_OP(sub,irBuilder.CreateFSub(left,right))
 		EMIT_FP_BINARY_OP(mul,irBuilder.CreateFMul(left,right))
 		EMIT_FP_BINARY_OP(div,irBuilder.CreateFDiv(left,right))
-		EMIT_FP_BINARY_OP(copysign,createCall(getLLVMIntrinsic({left->getType()},llvm::Intrinsic::copysign),llvm::ArrayRef<llvm::Value*>({left,right})))
+		EMIT_FP_BINARY_OP(copysign,callLLVMIntrinsic({left->getType()},llvm::Intrinsic::copysign,{left,right}))
 
 		EMIT_FP_UNARY_OP(neg,irBuilder.CreateFNeg(operand))
-		EMIT_FP_UNARY_OP(abs,createCall(getLLVMIntrinsic({operand->getType()},llvm::Intrinsic::fabs),llvm::ArrayRef<llvm::Value*>({operand})))
-		EMIT_FP_UNARY_OP(sqrt,createCall(getLLVMIntrinsic({operand->getType()},llvm::Intrinsic::sqrt),llvm::ArrayRef<llvm::Value*>({operand})))
+		EMIT_FP_UNARY_OP(abs,callLLVMIntrinsic({operand->getType()},llvm::Intrinsic::fabs,{operand}))
+		EMIT_FP_UNARY_OP(sqrt,callLLVMIntrinsic({operand->getType()},llvm::Intrinsic::sqrt,{operand}))
 
 		EMIT_FP_BINARY_OP(eq,coerceBoolToI32(irBuilder.CreateFCmpOEQ(left,right)))
 		EMIT_FP_BINARY_OP(ne,coerceBoolToI32(irBuilder.CreateFCmpUNE(left,right)))
@@ -1242,7 +1229,7 @@ namespace LLVMJIT
 
 		llvm::LoadInst* depth_loadinst;
 		llvm::StoreInst* depth_storeinst;
-		llvm::Value* depth = depth_loadinst = irBuilder.CreateLoad(moduleContext.depthCounter);
+		llvm::Value* depth = depth_loadinst = irBuilder.CreateLoad(llvmI32Type, moduleContext.depthCounter);
 		depth = irBuilder.CreateSub(depth, emitLiteral((I32)1));
 		depth_storeinst = irBuilder.CreateStore(depth, moduleContext.depthCounter);
 		emitConditionalTrapIntrinsic(irBuilder.CreateICmpEQ(depth, emitLiteral((I32)0)), "eosvmoc_internal.depth_assert", FunctionType::get(), {});
@@ -1266,7 +1253,7 @@ namespace LLVMJIT
 		};
 		WAVM_ASSERT_THROW(irBuilder.GetInsertBlock() == returnBlock);
 
-		depth = depth_loadinst = irBuilder.CreateLoad(moduleContext.depthCounter);
+		depth = depth_loadinst = irBuilder.CreateLoad(llvmI32Type, moduleContext.depthCounter);
 		depth = irBuilder.CreateAdd(depth, emitLiteral((I32)1));
 		depth_storeinst = irBuilder.CreateStore(depth, moduleContext.depthCounter);
 		depth_loadinst->setVolatile(true);
@@ -1279,9 +1266,9 @@ namespace LLVMJIT
 
 	llvm::Module* EmitModuleContext::emit()
 	{
-		defaultMemoryBase = emitLiteralPointer(0,llvmI8Type->getPointerTo(256));
+		defaultMemoryBase = emitLiteralPointer(0,llvmGSPtrType);
 
-		depthCounter = emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(current_call_depth_remaining), llvmI32Type->getPointerTo(256));
+		depthCounter = emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(current_call_depth_remaining), llvmGSPtrType);
 
 		// Create LLVM pointer constants for the module's imported functions.
 		for(Uptr functionIndex = 0;functionIndex < module.functions.imports.size();++functionIndex)
@@ -1295,11 +1282,10 @@ namespace LLVMJIT
 		for(const GlobalDef& global : module.globals.defs) {
 			if(global.type.isMutable) {
 			        if(current_prologue >= -(int)memory::max_prologue_size) {
-				        globals.push_back(emitLiteralPointer((void*)current_prologue,asLLVMType(global.type.valueType)->getPointerTo(256)));
+				        globals.push_back(emitLiteralPointer((void*)current_prologue,llvmGSPtrType));
 			        } else {
-			                auto baseType = asLLVMType(global.type.valueType)->getPointerTo()->getPointerTo(256);
-				        auto basePtr = emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(globals), baseType);
-				        auto structTy = llvm::StructType::get(context, {baseType, llvmI64Type});
+				        auto basePtr = emitLiteralPointer((void*)OFFSET_OF_CONTROL_BLOCK_MEMBER(globals), llvmGSPtrType);
+				        auto structTy = llvm::StructType::get(context, {llvmGSPtrType, llvmI64Type});
 				        I64 typeSize = IR::getTypeBitWidth(global.type.valueType)/8;
 				        globals.push_back(llvm::ConstantStruct::get(structTy, {basePtr, emitLiteral((I64)current_prologue/typeSize)}));
 			        }
@@ -1317,7 +1303,7 @@ namespace LLVMJIT
 		}
 
 		if(module.tables.size()) {
-			auto tableElementType = llvm::StructType::get(context,{llvmI8PtrType, llvmI64Type});
+			tableElementType = llvm::StructType::get(context,{llvmI8PtrType, llvmI64Type});
 			llvm::Type* tableArrayTy = llvm::ArrayType::get(tableElementType, module.tables.defs[0].type.size.min);
 			defaultTablePointer = new llvm::GlobalVariable(*llvmModule, tableArrayTy, true, llvm::GlobalValue::ExternalLinkage, llvm::ConstantAggregateZero::get(tableArrayTy), getTableSymbolName());
 			defaultTablePointer->setVisibility(llvm::GlobalValue::ProtectedVisibility); // Don't use the GOT.
@@ -1357,7 +1343,8 @@ namespace LLVMJIT
 			llvmF64Type = llvm::Type::getDoubleTy(context);
 			llvmVoidType = llvm::Type::getVoidTy(context);
 			llvmBoolType = llvm::Type::getInt1Ty(context);
-			llvmI8PtrType = llvmI8Type->getPointerTo();
+			llvmI8PtrType = llvm::PointerType::get(context, 0);
+			llvmGSPtrType = llvm::PointerType::get(context, 256);
 
 			llvmResultTypes[(Uptr)ResultType::none] = llvm::Type::getVoidTy(context);
 			llvmResultTypes[(Uptr)ResultType::i32] = llvmI32Type;

@@ -44,7 +44,7 @@ enum eosvmoc_exitcode : int {
    EOSVMOC_EXIT_EXCEPTION
 };
 
-static constexpr uint8_t current_codegen_version = 2;
+static constexpr uint8_t current_codegen_version = 3; // 3: LLVM 18
 
 }
 

@@ -16,7 +16,7 @@ endif()
 
 if(NOT "@LLVM_FOUND@" STREQUAL "")
    find_package(LLVM @LLVM_VERSION@ EXACT REQUIRED CONFIG)
-   llvm_map_components_to_libnames(LLVM_LIBS support core passes mcjit native DebugInfoDWARF orcjit)
+   llvm_map_components_to_libnames(LLVM_LIBS support core passes mcjit native DebugInfoDWARF)
    link_directories(${LLVM_LIBRARY_DIR})
 endif()
 
