@@ -11,6 +11,7 @@ namespace eosio { namespace chain {
 
    class controller;
    struct updateauth;
+   struct setepoch;
    struct deleteauth;
    struct linkauth;
    struct unlinkauth;
@@ -45,6 +46,8 @@ namespace eosio { namespace chain {
                                                    );
 
          void modify_permission( const permission_object& permission, const authority& auth, bool is_trx_transient );
+
+         void modify_permission_epoch( const permission_object& permission, const auth_epoch& epoch, bool is_trx_transient );
 
          void remove_permission( const permission_object& permission, bool is_trx_transient );
 
@@ -122,8 +125,10 @@ namespace eosio { namespace chain {
          const controller&    _control;
          chainbase::database& _db;
 
+         const authority* permission_authority( const permission_level& level, std::deque<authority>& held )const;
          void             assert_authority_keys( const authority& auth, const char* action )const;
          void             check_updateauth_authorization( const updateauth& update, const vector<permission_level>& auths )const;
+         void             check_setepoch_authorization( const setepoch& update, const vector<permission_level>& auths )const;
          void             check_deleteauth_authorization( const deleteauth& del, const vector<permission_level>& auths )const;
          void             check_linkauth_authorization( const linkauth& link, const vector<permission_level>& auths )const;
          void             check_unlinkauth_authorization( const unlinkauth& unlink, const vector<permission_level>& auths )const;

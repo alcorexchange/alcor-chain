@@ -324,6 +324,30 @@ void apply_eosio_updateauth(apply_context& context) {
    }
 }
 
+void apply_eosio_setepoch(apply_context& context) {
+   EOS_ASSERT( !context.trx_context.is_read_only(), action_validate_exception, "setepoch not allowed in read-only transaction" );
+   EOS_ASSERT( context.control.is_builtin_activated( builtin_protocol_feature_t::permission_epoch_decay ),
+               unsupported_feature, "PERMISSION_EPOCH_DECAY protocol feature is not active" );
+
+   auto update = context.get_action().data_as<setepoch>();
+   context.require_authorization(update.account);
+
+   EOS_ASSERT( update.period_sec == 0 || update.step != 0, action_validate_exception,
+               "step must be non-zero when period_sec is non-zero" );
+
+   auto& authorization = context.control.get_mutable_authorization_manager();
+   const auto& permission = authorization.get_permission({update.account, update.permission});
+
+   auth_epoch epoch;
+   if( update.period_sec != 0 ) {
+      epoch.period_sec = update.period_sec;
+      epoch.step       = update.step;
+      epoch.start_sec  = update.start_sec;
+   }
+
+   authorization.modify_permission_epoch( permission, epoch, context.trx_context.is_transient() );
+}
+
 void apply_eosio_deleteauth(apply_context& context) {
 //   context.require_write_lock( config::eosio_auth_scope );
 
