@@ -5,6 +5,7 @@
 #include <fc/crypto/elliptic_webauthn.hpp>
 #include <fc/crypto/elliptic_em.hpp>
 #include <fc/crypto/elliptic_ed.hpp>
+#include <fc/crypto/falcon512.hpp>
 #include <fc/reflect/reflect.hpp>
 #include <fc/reflect/variant.hpp>
 
@@ -16,16 +17,18 @@ namespace fc { namespace crypto {
          "R1",
          "WA",
          "EM", // alcor-chain
-         "ED"  // alcor-chain
+         "ED", // alcor-chain
+         "F512"
       };
    };
 
    class signature
    {
       public:
-         // 0 K1, 1 R1, 2 WA, 3 EM (alcor-chain, r ‖ s ‖ v), 4 ED (alcor-chain, public key ‖ signature)
+         // 0 K1, 1 R1, 2 WA, 3 EM (alcor-chain, r ‖ s ‖ v), 4 ED (alcor-chain, public key ‖ signature),
+         // 5 F512 (FN-DSA-512: version, pubkey hint, padded Falcon signature)
          using storage_type = std::variant<ecc::signature_shim, r1::signature_shim, webauthn::signature,
-                                           em::signature_shim, ed::signature_shim>;
+                                           em::signature_shim, ed::signature_shim, f512::signature_shim>;
 
          signature() = default;
          signature( signature&& ) = default;
@@ -37,6 +40,8 @@ namespace fc { namespace crypto {
          std::string to_string(const fc::yield_function_t& yield = fc::yield_function_t()) const;
 
          constexpr bool is_webauthn() const { return _storage.index() == fc::get_index<storage_type, webauthn::signature>(); }
+
+         bool is_f512() const { return std::holds_alternative<f512::signature_shim>(_storage); }
 
          size_t which() const;
 

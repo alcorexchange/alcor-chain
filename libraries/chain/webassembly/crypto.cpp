@@ -8,6 +8,7 @@
 #include <fc/crypto/sha3.hpp>
 #include <fc/crypto/k1_recover.hpp>
 #include <fc/crypto/elliptic_ed.hpp>
+#include <fc/crypto/falcon512.hpp>
 #include <bn256/bn256.h>
 #include <bls12-381/bls12-381.hpp>
 
@@ -231,6 +232,17 @@ namespace eosio::chain::webassembly {
       const bool valid = fc::ed::verify_detached( sig.data(), msg.data(), msg.size(), pub.data() );
       context.trx_context.checktime();
       return valid ? return_code::success : return_code::failure;
+   }
+
+   int32_t interface::f512_verify( span<const char> msg, span<const char> sig, span<const char> pub ) const {
+      if( sig.size() != fc::f512::falcon_signature_size || pub.size() != fc::f512::public_key_size ||
+          msg.size() > config::f512_verify_max_message_size )
+         return return_code::failure;
+      const int rc = falcon512_verify_padded( reinterpret_cast<const uint8_t*>(sig.data()),
+                                              reinterpret_cast<const uint8_t*>(msg.data()), msg.size(),
+                                              reinterpret_cast<const uint8_t*>(pub.data()) );
+      context.trx_context.checktime();
+      return rc == 0 ? return_code::success : return_code::failure;
    }
 
    void interface::sha3( span<const char> input, span<char> output, int32_t keccak ) const {

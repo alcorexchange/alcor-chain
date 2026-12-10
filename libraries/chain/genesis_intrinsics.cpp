@@ -171,7 +171,8 @@ const std::vector<const char*> genesis_intrinsics = {
    "memmove",
    "memcmp",
    "memset",
-   "ed25519_verify" // alcor-chain: from genesis, no protocol feature
+   "ed25519_verify", // alcor-chain: from genesis, no protocol feature
+   "f512_verify"
 };
 
 } } // namespace eosio::chain
