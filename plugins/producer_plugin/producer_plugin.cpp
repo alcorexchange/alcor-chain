@@ -1409,7 +1409,7 @@ void producer_plugin_impl::plugin_initialize(const boost::program_options::varia
             if (v) {
                const auto& [pubkey, provider] = *v;
                EOS_ASSERT( is_block_signing_key_type(pubkey.which()), plugin_config_exception,
-                           "${k} is an EM or ED key: these keys sign transactions only, not blocks", ("k", pubkey) );
+                           "${k} is an EM, ED, or F512 key: these keys sign transactions only, not blocks", ("k", pubkey) );
                _signature_providers[pubkey] = provider;
             }
             const auto bls = app().get_plugin<signature_provider_plugin>().bls_public_key_for_specification(key_spec_pair);
