@@ -182,8 +182,8 @@ public:
          priv_key = fc::crypto::private_key::generate<fc::em::private_key_shim>();
       else if(key_type == "ED")
          priv_key = fc::crypto::private_key::generate<fc::ed::private_key_shim>();
-      else if(key_type == "F512")
-         priv_key = fc::crypto::private_key::generate<fc::f512::private_key_shim>();
+      else if(key_type == "F1024")
+         priv_key = fc::crypto::private_key::generate<fc::f1024::private_key_shim>();
       else
          EOS_THROW(chain::unsupported_key_type_exception, "Key type \"${kt}\" not supported by software wallet", ("kt", key_type));
 

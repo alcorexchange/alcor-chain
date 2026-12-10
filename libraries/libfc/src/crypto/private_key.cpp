@@ -59,8 +59,8 @@ namespace fc { namespace crypto {
          FC_THROW_EXCEPTION(exception, "ED keys do not generate shared secrets");
       }
 
-      sha512 operator()(const f512::private_key_shim&) const {
-         FC_THROW_EXCEPTION(exception, "F512 keys do not generate shared secrets");
+      sha512 operator()(const f1024::private_key_shim&) const {
+         FC_THROW_EXCEPTION(exception, "F1024 keys do not generate shared secrets");
       }
 
       const public_key::storage_type&  _pub_storage;

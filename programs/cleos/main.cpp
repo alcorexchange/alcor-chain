@@ -2848,11 +2848,11 @@ int main( int argc, char** argv ) {
    bool r1 = false;
    bool em = false;
    bool ed = false;
-   bool f512 = false;
+   bool f1024 = false;
    string key_file;
    bool print_console = false;
    // create key
-   auto create_key = create->add_subcommand("key", localized("Create a new keypair and print the public and private keys"))->callback( [&r1, &em, &ed, &f512, &key_file, &print_console](){
+   auto create_key = create->add_subcommand("key", localized("Create a new keypair and print the public and private keys"))->callback( [&r1, &em, &ed, &f1024, &key_file, &print_console](){
       if (key_file.empty() && !print_console) {
          std::cerr << "ERROR: Either indicate a file using \"--file\" or pass \"--to-console\"" << std::endl;
          return;
@@ -2861,7 +2861,7 @@ int main( int argc, char** argv ) {
       auto pk    = r1 ? private_key_type::generate_r1()
                  : em ? private_key_type::generate<fc::em::private_key_shim>()
                  : ed ? private_key_type::generate<fc::ed::private_key_shim>()
-                 : f512 ? private_key_type::generate<fc::f512::private_key_shim>()
+                 : f1024 ? private_key_type::generate<fc::f1024::private_key_shim>()
                       : private_key_type::generate();
       auto privs = pk.to_string({});
       auto pubs  = pk.get_public_key().to_string({});
@@ -2878,10 +2878,10 @@ int main( int argc, char** argv ) {
    auto r1_flag = create_key->add_flag( "--r1", r1, "Generate a key using the R1 curve (iPhone), instead of the K1 curve (Bitcoin)"  );
    auto em_flag = create_key->add_flag( "--em", em, localized("Generate an EM key (secp256k1, as in MetaMask), which signs transactions as an EIP-191 personal message"));
    auto ed_flag = create_key->add_flag( "--ed", ed, localized("Generate an ED key (ed25519, as in Solana / Phantom)"));
-   auto f512_flag = create_key->add_flag( "--f512", f512, localized("Generate an FN-DSA-512 key (Falcon-512)"));
-   r1_flag->excludes(em_flag)->excludes(ed_flag)->excludes(f512_flag);
-   em_flag->excludes(ed_flag)->excludes(f512_flag);
-   ed_flag->excludes(f512_flag);
+   auto f1024_flag = create_key->add_flag( "--f1024", f1024, localized("Generate an FN-DSA-1024 key (Falcon-1024)"));
+   r1_flag->excludes(em_flag)->excludes(ed_flag)->excludes(f1024_flag);
+   em_flag->excludes(ed_flag)->excludes(f1024_flag);
+   ed_flag->excludes(f1024_flag);
    create_key->add_option("-f,--file", key_file, localized("Name of file to write private/public key output to. (Must be set, unless \"--to-console\" is passed"));
    create_key->add_flag( "--to-console", print_console, localized("Print private/public keys to console."));
 
@@ -3004,8 +3004,8 @@ int main( int argc, char** argv ) {
       flat_set<public_key_type> recovered_pub_keys;
       trx.get_signature_keys( *chain_id, fc::time_point::maximum(), recovered_pub_keys, false );
       for( const auto& sig : trx.signatures ) {
-         if( sig.is_f512() ) {
-            std::cerr << "FN-DSA-512 signatures are checked against the account key; they do not recover a public key." << std::endl;
+         if( sig.is_f1024() ) {
+            std::cerr << "FN-DSA-1024 signatures are checked against the account key; they do not recover a public key." << std::endl;
             break;
          }
       }

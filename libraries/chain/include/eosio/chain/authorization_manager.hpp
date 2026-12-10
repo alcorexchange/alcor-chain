@@ -111,12 +111,12 @@ namespace eosio { namespace chain {
                             )const;
 
          /**
-          * Verify FN-DSA-512 signatures against the F512 keys in the authorities this transaction declares,
+          * Verify FN-DSA-1024 signatures against the F1024 keys in the authorities this transaction declares,
           * including account-permission links, and insert each verified key into keys. K1, R1, and WA are
           * left to public-key recovery. A signature that verifies under none of those keys, or under two,
           * fails the transaction.
           */
-         void verify_f512_signatures( const vector<action>& actions,
+         void verify_f1024_signatures( const vector<action>& actions,
                                       const vector<signature_type>& signatures,
                                       const digest_type& digest,
                                       flat_set<public_key_type>& keys,

@@ -2,7 +2,7 @@
 #include <eosio/chain/key_types.hpp>
 #include <eosio/testing/tester.hpp>
 
-#include <fc/crypto/falcon512.hpp>
+#include <fc/crypto/falcon1024.hpp>
 #include <fc/io/raw.hpp>
 
 #include <boost/test/unit_test.hpp>
@@ -18,8 +18,8 @@ namespace {
 
    const symbol tkn = symbol(4, "TKN");
 
-   private_key_type f512_key() {
-      return private_key_type::generate<fc::f512::private_key_shim>();
+   private_key_type f1024_key() {
+      return private_key_type::generate<fc::f1024::private_key_shim>();
    }
 
    signature_type flip_body(const signature_type& sig) {
@@ -28,29 +28,29 @@ namespace {
       return fc::raw::unpack<signature_type>(bytes);
    }
 
-   struct f512_tester : validating_tester {
-      const private_key_type user_key = f512_key();
+   struct f1024_tester : validating_tester {
+      const private_key_type user_key = f1024_key();
       const private_key_type hybrid_k1 = private_key_type::generate();
-      const private_key_type hybrid_f512 = f512_key();
+      const private_key_type hybrid_f1024 = f1024_key();
 
-      f512_tester() {
+      f1024_tester() {
          create_accounts({"eosio.token"_n});
          set_code("eosio.token"_n, test_contracts::eosio_token_wasm());
          set_abi("eosio.token"_n, test_contracts::eosio_token_abi());
 
-         create_account_with_key("f512user"_n, user_key.get_public_key());
-         authority hybrid(2, {{hybrid_k1.get_public_key(), 1}, {hybrid_f512.get_public_key(), 1}});
+         create_account_with_key("f1024user"_n, user_key.get_public_key());
+         authority hybrid(2, {{hybrid_k1.get_public_key(), 1}, {hybrid_f1024.get_public_key(), 1}});
          hybrid.sort_fields();
-         create_account_with_authority("f512hyb"_n, hybrid);
+         create_account_with_authority("f1024hyb"_n, hybrid);
 
          push_action("eosio.token"_n, "create"_n, "eosio.token"_n,
                      mvo()("issuer", "eosio.token")("maximum_supply", "1000000.0000 TKN"));
          push_action("eosio.token"_n, "issue"_n, "eosio.token"_n,
                      mvo()("to", "eosio.token")("quantity", "1000.0000 TKN")("memo", ""));
          push_action("eosio.token"_n, "transfer"_n, "eosio.token"_n,
-                     mvo()("from", "eosio.token")("to", "f512user")("quantity", "100.0000 TKN")("memo", ""));
+                     mvo()("from", "eosio.token")("to", "f1024user")("quantity", "100.0000 TKN")("memo", ""));
          push_action("eosio.token"_n, "transfer"_n, "eosio.token"_n,
-                     mvo()("from", "eosio.token")("to", "f512hyb")("quantity", "100.0000 TKN")("memo", ""));
+                     mvo()("from", "eosio.token")("to", "f1024hyb")("quantity", "100.0000 TKN")("memo", ""));
          produce_block();
       }
 
@@ -75,7 +75,7 @@ namespace {
       signed_transaction transfer_trx(account_name from, account_name to, const std::string& quantity) {
          signed_transaction trx;
          trx.actions.emplace_back(get_action("eosio.token"_n, "transfer"_n, {{from, config::active_name}},
-                                             mvo()("from", from)("to", to)("quantity", quantity)("memo", "f512")));
+                                             mvo()("from", from)("to", to)("quantity", quantity)("memo", "f1024")));
          set_transaction_headers(trx);
          return trx;
       }
@@ -91,14 +91,14 @@ namespace {
       }
    };
 
-   const char f512_verify_wast[] = R"=====(
+   const char f1024_verify_wast[] = R"=====(
 (module
  (import "env" "action_data_size" (func $action_data_size (result i32)))
  (import "env" "read_action_data" (func $read_action_data (param i32 i32) (result i32)))
  (import "env" "eosio_assert" (func $eosio_assert (param i32 i32)))
- (import "env" "f512_verify" (func $f512_verify (param i32 i32 i32 i32 i32 i32) (result i32)))
+ (import "env" "f1024_verify" (func $f1024_verify (param i32 i32 i32 i32 i32 i32) (result i32)))
  (memory $0 3)
- (data (i32.const 0) "f512_verify returned an unexpected result\00")
+ (data (i32.const 0) "f1024_verify returned an unexpected result\00")
  (export "apply" (func $apply))
  (func $apply (param $receiver i64) (param $account i64) (param $action i64)
   (local $size i32) (local $sig i32) (local $pub i32) (local $msg i32)
@@ -109,7 +109,7 @@ namespace {
   (set_local $msg (i32.add (get_local $pub) (i32.load (i32.const 72))))
   (call $eosio_assert
    (i32.eq
-    (call $f512_verify
+    (call $f1024_verify
      (get_local $msg) (i32.sub (i32.add (i32.const 64) (get_local $size)) (get_local $msg))
      (get_local $sig) (i32.load (i32.const 68))
      (get_local $pub) (i32.load (i32.const 72)))
@@ -149,91 +149,91 @@ namespace {
 
 }
 
-BOOST_AUTO_TEST_SUITE(f512_keys)
+BOOST_AUTO_TEST_SUITE(f1024_keys)
 
 BOOST_AUTO_TEST_CASE(account_signature_and_hybrid) try {
-   f512_tester t;
-   BOOST_CHECK(!is_block_signing_key_type(f512_key_type));
-   BOOST_CHECK(is_supported_key_type(f512_key_type, 2));
-   BOOST_CHECK_EQUAL(t.control->get_authorization_manager().get_permission({"f512user"_n, config::active_name}).auth.to_authority().keys.at(0).key.which(), f512_key_type);
+   f1024_tester t;
+   BOOST_CHECK(!is_block_signing_key_type(f1024_key_type));
+   BOOST_CHECK(is_supported_key_type(f1024_key_type, 2));
+   BOOST_CHECK_EQUAL(t.control->get_authorization_manager().get_permission({"f1024user"_n, config::active_name}).auth.to_authority().keys.at(0).key.which(), f1024_key_type);
 
-   t.transfer("f512user"_n, "eosio.token"_n, "1.0000 TKN", t.user_key);
-   BOOST_CHECK_EQUAL(t.balance("f512user"_n), asset::from_string("99.0000 TKN"));
+   t.transfer("f1024user"_n, "eosio.token"_n, "1.0000 TKN", t.user_key);
+   BOOST_CHECK_EQUAL(t.balance("f1024user"_n), asset::from_string("99.0000 TKN"));
 
-   auto bad = t.transfer_trx("f512user"_n, "eosio.token"_n, "1.0000 TKN");
+   auto bad = t.transfer_trx("f1024user"_n, "eosio.token"_n, "1.0000 TKN");
    bad.signatures.push_back(flip_body(t.user_key.sign(bad.sig_digest(t.get_chain_id(), bad.context_free_data))));
    BOOST_CHECK_EXCEPTION(t.push_transaction(bad), unsatisfied_authorization, fc_exception_message_contains("does not verify"));
 
    flat_set<public_key_type> recovered;
-   auto both = t.transfer_trx("f512hyb"_n, "eosio.token"_n, "1.0000 TKN");
+   auto both = t.transfer_trx("f1024hyb"_n, "eosio.token"_n, "1.0000 TKN");
    both.sign(t.hybrid_k1, t.get_chain_id());
-   both.sign(t.hybrid_f512, t.get_chain_id());
+   both.sign(t.hybrid_f1024, t.get_chain_id());
    both.get_signature_keys(t.get_chain_id(), fc::time_point::maximum(), recovered);
    BOOST_REQUIRE_EQUAL(recovered.size(), 1u);
    BOOST_CHECK_EQUAL(*recovered.begin(), t.hybrid_k1.get_public_key());
-   auto none = t.transfer_trx("f512hyb"_n, "eosio.token"_n, "1.0000 TKN");
+   auto none = t.transfer_trx("f1024hyb"_n, "eosio.token"_n, "1.0000 TKN");
    BOOST_CHECK_EXCEPTION(t.push_transaction(none), unsatisfied_authorization,
                          fc_exception_message_contains("declares authority"));
-   auto only_k1 = t.transfer_trx("f512hyb"_n, "eosio.token"_n, "1.0000 TKN");
+   auto only_k1 = t.transfer_trx("f1024hyb"_n, "eosio.token"_n, "1.0000 TKN");
    only_k1.sign(t.hybrid_k1, t.get_chain_id());
    BOOST_CHECK_EXCEPTION(t.push_transaction(only_k1), unsatisfied_authorization, fc_exception_message_contains("declares authority"));
-   auto only_f = t.transfer_trx("f512hyb"_n, "eosio.token"_n, "1.0000 TKN");
-   only_f.sign(t.hybrid_f512, t.get_chain_id());
+   auto only_f = t.transfer_trx("f1024hyb"_n, "eosio.token"_n, "1.0000 TKN");
+   only_f.sign(t.hybrid_f1024, t.get_chain_id());
    BOOST_CHECK_EXCEPTION(t.push_transaction(only_f), unsatisfied_authorization, fc_exception_message_contains("declares authority"));
    t.push_transaction(both);
-   BOOST_CHECK_EQUAL(t.balance("f512hyb"_n), asset::from_string("99.0000 TKN"));
+   BOOST_CHECK_EQUAL(t.balance("f1024hyb"_n), asset::from_string("99.0000 TKN"));
 
-   auto twice = t.transfer_trx("f512user"_n, "eosio.token"_n, "1.0000 TKN");
+   auto twice = t.transfer_trx("f1024user"_n, "eosio.token"_n, "1.0000 TKN");
    twice.sign(t.user_key, t.get_chain_id());
    twice.sign(t.user_key, t.get_chain_id());
    BOOST_CHECK_EXCEPTION(t.push_transaction(twice), tx_duplicate_sig, fc_exception_message_contains("more than one signature"));
 
-   const auto rotated = f512_key();
-   t.set_authority("f512user"_n, config::active_name, authority(rotated.get_public_key()), config::owner_name,
-                   {{"f512user"_n, config::owner_name}}, {t.user_key});
-   BOOST_CHECK_EXCEPTION(t.transfer("f512user"_n, "eosio.token"_n, "1.0000 TKN", t.user_key), unsatisfied_authorization,
+   const auto rotated = f1024_key();
+   t.set_authority("f1024user"_n, config::active_name, authority(rotated.get_public_key()), config::owner_name,
+                   {{"f1024user"_n, config::owner_name}}, {t.user_key});
+   BOOST_CHECK_EXCEPTION(t.transfer("f1024user"_n, "eosio.token"_n, "1.0000 TKN", t.user_key), unsatisfied_authorization,
                          fc_exception_message_contains("does not verify"));
-   t.transfer("f512user"_n, "eosio.token"_n, "1.0000 TKN", rotated);
-   BOOST_CHECK_EQUAL(t.balance("f512user"_n), asset::from_string("98.0000 TKN"));
+   t.transfer("f1024user"_n, "eosio.token"_n, "1.0000 TKN", rotated);
+   BOOST_CHECK_EQUAL(t.balance("f1024user"_n), asset::from_string("98.0000 TKN"));
 
    const auto linked_owner = private_key_type::generate();
-   const auto linked_f512 = f512_key();
-   t.create_account_with_key("f512link"_n, linked_owner.get_public_key());
+   const auto linked_f1024 = f1024_key();
+   t.create_account_with_key("f1024link"_n, linked_owner.get_public_key());
    t.push_action("eosio.token"_n, "transfer"_n, "eosio.token"_n,
-                 mvo()("from", "eosio.token")("to", "f512link")("quantity", "10.0000 TKN")("memo", ""));
-   t.set_authority("f512link"_n, "pq"_n, authority(linked_f512.get_public_key()), config::active_name,
-                   {{"f512link"_n, config::owner_name}}, {linked_owner});
-   t.set_authority("f512link"_n, config::active_name, authority(permission_level{"f512link"_n, "pq"_n}), config::owner_name,
-                   {{"f512link"_n, config::owner_name}}, {linked_owner});
-   t.transfer("f512link"_n, "eosio.token"_n, "1.0000 TKN", linked_f512);
-   BOOST_CHECK_EQUAL(t.balance("f512link"_n), asset::from_string("9.0000 TKN"));
+                 mvo()("from", "eosio.token")("to", "f1024link")("quantity", "10.0000 TKN")("memo", ""));
+   t.set_authority("f1024link"_n, "pq"_n, authority(linked_f1024.get_public_key()), config::active_name,
+                   {{"f1024link"_n, config::owner_name}}, {linked_owner});
+   t.set_authority("f1024link"_n, config::active_name, authority(permission_level{"f1024link"_n, "pq"_n}), config::owner_name,
+                   {{"f1024link"_n, config::owner_name}}, {linked_owner});
+   t.transfer("f1024link"_n, "eosio.token"_n, "1.0000 TKN", linked_f1024);
+   BOOST_CHECK_EQUAL(t.balance("f1024link"_n), asset::from_string("9.0000 TKN"));
 
    t.produce_block();
 } FC_LOG_AND_RETHROW()
 
-BOOST_AUTO_TEST_CASE(f512_verify_host_function) try {
+BOOST_AUTO_TEST_CASE(f1024_verify_host_function) try {
    validating_tester t;
-   t.create_accounts({"f512host"_n});
-   t.set_code("f512host"_n, f512_verify_wast);
+   t.create_accounts({"f1024host"_n});
+   t.set_code("f1024host"_n, f1024_verify_wast);
    t.produce_block();
 
-   const auto sk = f512_key();
+   const auto sk = f1024_key();
    const auto pk = sk.get_public_key();
    const auto digest = fc::sha256::hash(std::string("host"));
    const auto sig = sk.sign(digest);
    const auto packed_sig = fc::raw::pack(sig);
    const auto packed_pub = fc::raw::pack(pk);
-   std::vector<char> falcon(packed_sig.begin() + 1 + 1 + fc::f512::hint_size, packed_sig.end());
+   std::vector<char> falcon(packed_sig.begin() + 1 + 1 + fc::f1024::hint_size, packed_sig.end());
    std::vector<char> pub(packed_pub.begin() + 1, packed_pub.end());
    std::vector<char> msg(digest.data(), digest.data() + digest.data_size());
-   BOOST_REQUIRE_EQUAL(falcon.size(), fc::f512::falcon_signature_size);
-   BOOST_REQUIRE_EQUAL(pub.size(), fc::f512::public_key_size);
+   BOOST_REQUIRE_EQUAL(falcon.size(), fc::f1024::falcon_signature_size);
+   BOOST_REQUIRE_EQUAL(pub.size(), fc::f1024::public_key_size);
 
    auto call = [&](const std::vector<char>& data) {
       signed_transaction trx;
-      trx.actions.emplace_back(vector<permission_level>{{"f512host"_n, config::active_name}}, "f512host"_n, "verify"_n, data);
+      trx.actions.emplace_back(vector<permission_level>{{"f1024host"_n, config::active_name}}, "f1024host"_n, "verify"_n, data);
       t.set_transaction_headers(trx);
-      trx.sign(base_tester::get_private_key("f512host"_n, "active"), t.get_chain_id());
+      trx.sign(base_tester::get_private_key("f1024host"_n, "active"), t.get_chain_id());
       return t.push_transaction(trx);
    };
 
@@ -244,25 +244,25 @@ BOOST_AUTO_TEST_CASE(f512_verify_host_function) try {
    call(verify_call(-1, std::vector<char>(falcon.begin(), falcon.end() - 1), pub, msg));
    call(verify_call(-1, falcon, std::vector<char>(pub.begin(), pub.end() - 1), msg));
    BOOST_CHECK_EXCEPTION(call(verify_call(0, flipped, pub, msg)), eosio_assert_message_exception,
-                         eosio_assert_message_is("f512_verify returned an unexpected result"));
+                         eosio_assert_message_is("f1024_verify returned an unexpected result"));
    t.produce_block();
 } FC_LOG_AND_RETHROW()
 
-BOOST_AUTO_TEST_CASE(f512_cannot_sign_blocks) try {
+BOOST_AUTO_TEST_CASE(f1024_cannot_sign_blocks) try {
    validating_tester t;
-   t.create_accounts({"f512set"_n, "f512prod"_n});
-   t.set_code("f512set"_n, set_producers_wast);
-   t.push_action(config::system_account_name, "setpriv"_n, config::system_account_name, mvo()("account", "f512set")("is_priv", 1));
+   t.create_accounts({"f1024set"_n, "f1024prod"_n});
+   t.set_code("f1024set"_n, set_producers_wast);
+   t.push_action(config::system_account_name, "setpriv"_n, config::system_account_name, mvo()("account", "f1024set")("is_priv", 1));
    t.produce_block();
 
-   const auto key = f512_key().get_public_key();
-   const auto packed = fc::raw::pack(std::vector<legacy::producer_key>{{"f512prod"_n, key}});
+   const auto key = f1024_key().get_public_key();
+   const auto packed = fc::raw::pack(std::vector<legacy::producer_key>{{"f1024prod"_n, key}});
    std::vector<char> data{0};
    data.insert(data.end(), packed.begin(), packed.end());
    signed_transaction trx;
-   trx.actions.emplace_back(vector<permission_level>{{"f512set"_n, config::active_name}}, "f512set"_n, "propose"_n, data);
+   trx.actions.emplace_back(vector<permission_level>{{"f1024set"_n, config::active_name}}, "f1024set"_n, "propose"_n, data);
    t.set_transaction_headers(trx);
-   trx.sign(base_tester::get_private_key("f512set"_n, "active"), t.get_chain_id());
+   trx.sign(base_tester::get_private_key("f1024set"_n, "active"), t.get_chain_id());
    BOOST_CHECK_EXCEPTION(t.push_transaction(trx), wasm_execution_error,
                          fc_exception_message_contains("these keys sign transactions only, not blocks"));
 } FC_LOG_AND_RETHROW()

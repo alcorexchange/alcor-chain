@@ -1688,7 +1688,7 @@ struct controller_impl {
 
       // alcor-chain: the genesis key signs the first blocks, and EM and ED keys never sign blocks
       EOS_ASSERT( is_block_signing_key_type(genesis.initial_key.which()), misc_exception,
-                  "genesis initial_key ${k} is an EM, ED, or F512 key: these keys sign transactions only, not blocks",
+                  "genesis initial_key ${k} is an EM, ED, or F1024 key: these keys sign transactions only, not blocks",
                   ("k", genesis.initial_key) );
 
       // genesis state starts in legacy mode
@@ -3107,7 +3107,7 @@ struct controller_impl {
 
             if( check_auth ) {
                auto keys = trx->recovered_keys();
-               authorization.verify_f512_signatures(
+               authorization.verify_f1024_signatures(
                        trn.actions,
                        trn.signatures,
                        trn.sig_digest(chain_id, trn.context_free_data),

@@ -67,7 +67,7 @@ fc::microseconds transaction::get_signature_keys( const vector<signature_type>& 
       const digest_type digest = sig_digest(chain_id, cfd);
 
       for(const signature_type& sig : signatures) {
-         if( sig.is_f512() )
+         if( sig.is_f1024() )
             continue;
          auto now = fc::time_point::now();
          EOS_ASSERT( now < deadline, tx_cpu_usage_exceeded, "transaction signature verification executed for too long ${time}us",

@@ -15,16 +15,16 @@ namespace fc { namespace crypto {
          "R1",
          "EM", // alcor-chain
          "ED", // alcor-chain
-         "F512"
+         "F1024"
       };
    };
 
    class private_key
    {
       public:
-         // 0 K1, 1 R1, 2 EM (alcor-chain), 3 ED (alcor-chain), 4 F512 (FN-DSA-512)
+         // 0 K1, 1 R1, 2 EM (alcor-chain), 3 ED (alcor-chain), 4 F1024 (FN-DSA-1024)
          using storage_type = std::variant<ecc::private_key_shim, r1::private_key_shim, em::private_key_shim, ed::private_key_shim,
-                                           f512::private_key_shim>;
+                                           f1024::private_key_shim>;
 
          private_key() = default;
          private_key( private_key&& ) = default;

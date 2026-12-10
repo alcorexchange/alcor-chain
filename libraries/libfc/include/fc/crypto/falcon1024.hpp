@@ -8,37 +8,37 @@
 #include <vector>
 
 extern "C" {
-int falcon512_keypair(uint8_t pk[897], uint8_t sk[1281]);
-int falcon512_make_public(uint8_t pk[897], const uint8_t sk[1281]);
-int falcon512_sign_padded(uint8_t sig[666], const uint8_t *m, size_t mlen, const uint8_t sk[1281]);
-int falcon512_verify_padded(const uint8_t sig[666], const uint8_t *m, size_t mlen, const uint8_t pk[897]);
+int falcon1024_keypair(uint8_t pk[1793], uint8_t sk[2305]);
+int falcon1024_make_public(uint8_t pk[1793], const uint8_t sk[2305]);
+int falcon1024_sign_padded(uint8_t sig[1280], const uint8_t *m, size_t mlen, const uint8_t sk[2305]);
+int falcon1024_verify_padded(const uint8_t sig[1280], const uint8_t *m, size_t mlen, const uint8_t pk[1793]);
 }
 
 /**
- * FN-DSA-512 (Falcon-512) account keys.
+ * FN-DSA-1024 (Falcon-1024) account keys.
  *
  * Public key and signature variant index 5 (0 K1, 1 R1, 2 WA, 3 EM, 4 ED).
  * Private key variant index 4 (0 K1, 1 R1, 2 EM, 3 ED). String prefixes are
- * PUB_F512_, SIG_F512_, and PVT_F512_.
+ * PUB_F1024_, SIG_F1024_, and PVT_F1024_.
  *
- * The public key is the 897-byte Falcon-512 key and is stored once, on the
- * account authority. A signature does not carry it. The signature is 675 bytes:
- * version 1, the first 8 bytes of SHA-256 of the public key, then the 666-byte
- * padded Falcon signature (header 0x39). The signed message for an account is
+ * The public key is the 1793-byte Falcon-1024 key and is stored once, on the
+ * account authority. A signature does not carry it. The signature is 1289 bytes:
+ * version 1, the first 8 bytes of SHA-256 of the public key, then the 1280-byte
+ * padded Falcon signature (header 0x3A). The signed message for an account is
  * the 32-byte transaction digest.
  *
  * Falcon has no public-key recovery. Verification is integer-only.
  */
-namespace fc::f512 {
-   inline constexpr size_t public_key_size       = 897;
-   inline constexpr size_t private_key_size      = 1281;
-   inline constexpr size_t falcon_signature_size = 666;
+namespace fc::f1024 {
+   inline constexpr size_t public_key_size       = 1793;
+   inline constexpr size_t private_key_size      = 2305;
+   inline constexpr size_t falcon_signature_size = 1280;
    inline constexpr size_t hint_size             = 8;
    inline constexpr size_t signature_size        = 1 + hint_size + falcon_signature_size;
 
-   inline constexpr uint8_t public_header    = 0x09;
-   inline constexpr uint8_t private_header   = 0x59;
-   inline constexpr uint8_t signature_header = 0x39;
+   inline constexpr uint8_t public_header    = 0x0A;
+   inline constexpr uint8_t private_header   = 0x5A;
+   inline constexpr uint8_t signature_header = 0x3A;
    inline constexpr uint8_t envelope_version = 1;
 
    struct signature_shim;
@@ -63,7 +63,7 @@ namespace fc::f512 {
 
       template<typename Stream>
       friend Stream& operator<<(Stream& ds, const public_key_shim& k) {
-         FC_ASSERT(k.bytes.size() == public_key_size, "FN-DSA-512 public key is ${n} bytes", ("n", k.bytes.size()));
+         FC_ASSERT(k.bytes.size() == public_key_size, "FN-DSA-1024 public key is ${n} bytes", ("n", k.bytes.size()));
          ds.write(k.bytes.data(), public_key_size);
          return ds;
       }
@@ -72,7 +72,7 @@ namespace fc::f512 {
       friend Stream& operator>>(Stream& ds, public_key_shim& k) {
          k.bytes.resize(public_key_size);
          ds.read(k.bytes.data(), public_key_size);
-         FC_ASSERT(k.valid(), "FN-DSA-512 public key must be 897 bytes starting with 0x09");
+         FC_ASSERT(k.valid(), "FN-DSA-1024 public key must be 1793 bytes starting with 0x0A");
          return ds;
       }
    };
@@ -101,7 +101,7 @@ namespace fc::f512 {
 
       template<typename Stream>
       friend Stream& operator<<(Stream& ds, const signature_shim& k) {
-         FC_ASSERT(k.bytes.size() == signature_size, "FN-DSA-512 signature is ${n} bytes", ("n", k.bytes.size()));
+         FC_ASSERT(k.bytes.size() == signature_size, "FN-DSA-1024 signature is ${n} bytes", ("n", k.bytes.size()));
          ds.write(k.bytes.data(), signature_size);
          return ds;
       }
@@ -110,7 +110,7 @@ namespace fc::f512 {
       friend Stream& operator>>(Stream& ds, signature_shim& k) {
          k.bytes.resize(signature_size);
          ds.read(k.bytes.data(), signature_size);
-         FC_ASSERT(k.valid(), "FN-DSA-512 signature must be version 1 and a 666-byte padded Falcon signature");
+         FC_ASSERT(k.valid(), "FN-DSA-1024 signature must be version 1 and a 1280-byte padded Falcon signature");
          return ds;
       }
    };
@@ -139,7 +139,7 @@ namespace fc::f512 {
 
       template<typename Stream>
       friend Stream& operator<<(Stream& ds, const private_key_shim& k) {
-         FC_ASSERT(k.bytes.size() == private_key_size, "FN-DSA-512 private key is ${n} bytes", ("n", k.bytes.size()));
+         FC_ASSERT(k.bytes.size() == private_key_size, "FN-DSA-1024 private key is ${n} bytes", ("n", k.bytes.size()));
          ds.write(k.bytes.data(), private_key_size);
          return ds;
       }
@@ -148,7 +148,7 @@ namespace fc::f512 {
       friend Stream& operator>>(Stream& ds, private_key_shim& k) {
          k.bytes.resize(private_key_size);
          ds.read(k.bytes.data(), private_key_size);
-         FC_ASSERT(k.valid(), "FN-DSA-512 private key must be 1281 bytes starting with 0x59");
+         FC_ASSERT(k.valid(), "FN-DSA-1024 private key must be 2305 bytes starting with 0x5A");
          return ds;
       }
    };

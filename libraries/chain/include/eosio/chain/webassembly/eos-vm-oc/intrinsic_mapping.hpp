@@ -281,7 +281,7 @@ inline constexpr auto get_intrinsic_table() {
       "env.set_finalizers",
       "eosvmoc_internal.check_memcpy_params",
       "env.ed25519_verify",                 // alcor-chain
-      "env.f512_verify"
+      "env.f1024_verify"
    );
 }
 inline constexpr std::size_t find_intrinsic_index(std::string_view hf) {

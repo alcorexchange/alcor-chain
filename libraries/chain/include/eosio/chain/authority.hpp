@@ -36,10 +36,10 @@ struct shared_public_key {
             fc::raw::unpack(ds, pub);
             public_key_storage = pub;
          },
-         [&](const shared_blob& f512key) {
-            FC_ASSERT(f512key.size() == fc::f512::public_key_size, "FN-DSA-512 key in an authority has the wrong size");
-            fc::f512::public_key_shim pub;
-            pub.bytes.assign(f512key.data(), f512key.data() + f512key.size());
+         [&](const shared_blob& f1024key) {
+            FC_ASSERT(f1024key.size() == fc::f1024::public_key_size, "FN-DSA-1024 key in an authority has the wrong size");
+            fc::f1024::public_key_shim pub;
+            pub.bytes.assign(f1024key.data(), f1024key.data() + f1024key.size());
             public_key_storage = std::move(pub);
          }
       }, pubkey);
@@ -63,8 +63,8 @@ struct shared_public_key {
          [&](const shared_string& wa) {
             return wa == std::get<shared_string>(rhs.pubkey);
          },
-         [&](const shared_blob& f512key) {
-            return f512key == std::get<shared_blob>(rhs.pubkey);
+         [&](const shared_blob& f1024key) {
+            return f1024key == std::get<shared_blob>(rhs.pubkey);
          }
       }, lhs.pubkey);
    }
@@ -83,10 +83,10 @@ struct shared_public_key {
             fc::raw::unpack(ds, pub);
             return pub == std::get<fc::crypto::webauthn::public_key>(r._storage);
          },
-         [&](const shared_blob& f512key) {
-            const auto& pub = std::get<fc::f512::public_key_shim>(r._storage);
-            return f512key.size() == pub.bytes.size()
-               && std::memcmp(f512key.data(), pub.bytes.data(), f512key.size()) == 0;
+         [&](const shared_blob& f1024key) {
+            const auto& pub = std::get<fc::f1024::public_key_shim>(r._storage);
+            return f1024key.size() == pub.bytes.size()
+               && std::memcmp(f1024key.data(), pub.bytes.data(), f1024key.size()) == 0;
          }
       }, l.pubkey);
    }
@@ -149,8 +149,8 @@ struct shared_key_weight {
             fc::datastream<char*> ds(s.mutable_data(), psz);
             fc::raw::pack(ds, wa);
          },
-         [&](const fc::f512::public_key_shim& f512key) {
-            key.pubkey.emplace<shared_blob>(std::string_view(f512key.bytes.data(), f512key.bytes.size()));
+         [&](const fc::f1024::public_key_shim& f1024key) {
+            key.pubkey.emplace<shared_blob>(std::string_view(f1024key.bytes.data(), f1024key.bytes.size()));
          }
       }, k.key._storage);
    }

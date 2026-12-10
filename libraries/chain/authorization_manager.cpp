@@ -153,8 +153,8 @@ namespace eosio { namespace chain {
                      "Unactivated key type used when ${action} permission", ("action", action) );
          EOS_ASSERT( k.key.which() != em_key_type || k.key.valid(), public_key_type_exception,
                      "EM key ${key} is not a point on secp256k1", ("key", k.key) );
-         EOS_ASSERT( k.key.which() != f512_key_type || k.key.valid(), public_key_type_exception,
-                     "FN-DSA-512 key ${key} is not a 897-byte key", ("key", k.key) );
+         EOS_ASSERT( k.key.which() != f1024_key_type || k.key.valid(), public_key_type_exception,
+                     "FN-DSA-1024 key ${key} is not a 1793-byte key", ("key", k.key) );
       }
    }
 
@@ -667,7 +667,7 @@ namespace eosio { namespace chain {
       return checker.used_keys();
    }
 
-   void authorization_manager::verify_f512_signatures( const vector<action>& actions,
+   void authorization_manager::verify_f1024_signatures( const vector<action>& actions,
                                                        const vector<signature_type>& signatures,
                                                        const digest_type& digest,
                                                        flat_set<public_key_type>& keys,
@@ -675,19 +675,19 @@ namespace eosio { namespace chain {
    {
       const auto& checktime = ( static_cast<bool>(_checktime) ? _checktime : _noop_checktime );
 
-      constexpr size_t max_f512_signatures = 32;
-      constexpr size_t max_f512_keys = 64;
+      constexpr size_t max_f1024_signatures = 32;
+      constexpr size_t max_f1024_keys = 64;
       constexpr unsigned max_hint_matches = 4;
 
       size_t nsig = 0;
       for( const auto& sig : signatures ) {
-         if( sig.is_f512() )
+         if( sig.is_f1024() )
             ++nsig;
       }
       if( nsig == 0 )
          return;
-      EOS_ASSERT( nsig <= max_f512_signatures, transaction_exception,
-                  "transaction has ${n} FN-DSA-512 signatures", ("n", nsig) );
+      EOS_ASSERT( nsig <= max_f1024_signatures, transaction_exception,
+                  "transaction has ${n} FN-DSA-1024 signatures", ("n", nsig) );
 
       const auto limit = _control.get_global_properties().configuration.max_authority_depth;
       flat_set<permission_level> seen;
@@ -708,13 +708,13 @@ namespace eosio { namespace chain {
          if( !po )
             return;
          for( const auto& kw : po->auth.keys ) {
-            if( kw.key.pubkey.index() != f512_key_type )
+            if( kw.key.pubkey.index() != f1024_key_type )
                continue;
             auto pub = kw.key.to_public_key();
             if( candidates.find( pub ) != candidates.end() )
                continue;
-            EOS_ASSERT( candidates.size() < max_f512_keys, transaction_exception,
-                        "too many FN-DSA-512 keys in the authorities of this transaction" );
+            EOS_ASSERT( candidates.size() < max_f1024_keys, transaction_exception,
+                        "too many FN-DSA-1024 keys in the authorities of this transaction" );
             candidates.insert( std::move( pub ) );
          }
          for( const auto& account : po->auth.accounts )
@@ -727,28 +727,28 @@ namespace eosio { namespace chain {
       }
 
       for( const auto& sig : signatures ) {
-         if( !sig.is_f512() )
+         if( !sig.is_f1024() )
             continue;
          public_key_type verified;
          bool got = false;
          unsigned matches = 0;
          for( const auto& cand : candidates ) {
-            if( !cand.matches_f512_hint( sig ) )
+            if( !cand.matches_f1024_hint( sig ) )
                continue;
             EOS_ASSERT( matches < max_hint_matches, transaction_exception,
-                        "too many FN-DSA-512 keys share one signature hint" );
+                        "too many FN-DSA-1024 keys share one signature hint" );
             ++matches;
             checktime();
-            if( cand.verify_f512( digest, sig ) ) {
-               EOS_ASSERT( !got, transaction_exception, "FN-DSA-512 signature verified under two keys" );
+            if( cand.verify_f1024( digest, sig ) ) {
+               EOS_ASSERT( !got, transaction_exception, "FN-DSA-1024 signature verified under two keys" );
                verified = cand;
                got = true;
             }
          }
          EOS_ASSERT( got, unsatisfied_authorization,
-                     "FN-DSA-512 signature does not verify under the authorities this transaction declares" );
+                     "FN-DSA-1024 signature does not verify under the authorities this transaction declares" );
          EOS_ASSERT( keys.insert( verified ).second, tx_duplicate_sig,
-                     "transaction includes more than one signature for FN-DSA-512 key ${key}", ("key", verified) );
+                     "transaction includes more than one signature for FN-DSA-1024 key ${key}", ("key", verified) );
       }
    }
 

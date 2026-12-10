@@ -22,7 +22,7 @@ namespace fc { namespace crypto {
          return *(size_t*)&sig._data.data[64-sizeof(size_t)] + *(size_t*)&sig._data.data[96-sizeof(size_t)];
       }
 
-      size_t operator()(const f512::signature_shim& sig) const {
+      size_t operator()(const f1024::signature_shim& sig) const {
          // The padded Falcon signature ends in zeros. The nonce sits at byte 1.
          size_t h = 0;
          if (sig.bytes.size() >= 1 + sizeof(size_t))
