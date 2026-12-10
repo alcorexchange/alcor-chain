@@ -363,6 +363,18 @@ host function call will trigger a transition to the Savanna consensus algorithm.
               builtin_protocol_feature_t::disable_deferred_trxs_stage_2
             }
          } )
+         (  builtin_protocol_feature_t::permission_epoch_decay, builtin_protocol_feature_spec{
+            "PERMISSION_EPOCH_DECAY",
+            fc::variant("bd343bbf7603f1bbfa55bd14db676defe3bb80ee19b63ed9d4ebeb3605f89012").as<digest_type>(),
+            // SHA256 hash of the raw message below within the comment delimiters (exclude newline after /*) (do not modify message below).
+/*
+Builtin protocol feature: PERMISSION_EPOCH_DECAY
+
+Enables epoch-based integer decay of authority factor weights. Each completed period subtracts a fixed step from every key, account, and wait weight on a permission. The stored threshold is unchanged. Authorization checks use the decayed weights.
+*/
+            {},
+            {time_point{}, true, false}
+         } )
    ;
 
 

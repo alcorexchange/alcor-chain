@@ -1,4 +1,5 @@
 #pragma once
+#include <eosio/chain/auth_epoch.hpp>
 #include <eosio/chain/authority.hpp>
 #include <eosio/chain/database_utils.hpp>
 
@@ -32,6 +33,7 @@ namespace eosio { namespace chain {
       permission_name                   name; ///< human-readable name for the permission (should not be changed within a chainbase modifier lambda)
       time_point                        last_updated; ///< the last time this authority was updated
       shared_authority                  auth; ///< authority required to execute this permission
+      auth_epoch                        epoch; ///< epoch decay; period_sec == 0 means off
 
 
       /**
@@ -77,6 +79,7 @@ namespace eosio { namespace chain {
       time_point        last_updated; ///< the last time this authority was updated
       time_point        last_used; ///< when this permission was last used
       authority         auth; ///< authority required to execute this permission
+      auth_epoch        epoch; ///< zero unless PERMISSION_EPOCH_DECAY is in use
    };
 
 
@@ -121,6 +124,6 @@ CHAINBASE_SET_INDEX_TYPE(eosio::chain::permission_object, eosio::chain::permissi
 CHAINBASE_SET_INDEX_TYPE(eosio::chain::permission_usage_object, eosio::chain::permission_usage_index)
 
 FC_REFLECT(eosio::chain::permission_object, (usage_id)(parent)(owner)(name)(last_updated)(auth))
-FC_REFLECT(eosio::chain::snapshot_permission_object, (parent)(owner)(name)(last_updated)(last_used)(auth))
+FC_REFLECT(eosio::chain::snapshot_permission_object, (parent)(owner)(name)(last_updated)(last_used)(auth)(epoch))
 
 FC_REFLECT(eosio::chain::permission_usage_object, (last_used))

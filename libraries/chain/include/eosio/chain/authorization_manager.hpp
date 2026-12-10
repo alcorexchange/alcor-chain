@@ -11,6 +11,7 @@ namespace eosio { namespace chain {
 
    class controller;
    struct updateauth;
+   struct setepoch;
    struct deleteauth;
    struct linkauth;
    struct unlinkauth;
@@ -45,6 +46,8 @@ namespace eosio { namespace chain {
                                                    );
 
          void modify_permission( const permission_object& permission, const authority& auth, bool is_trx_transient );
+
+         void modify_permission_epoch( const permission_object& permission, const auth_epoch& epoch, bool is_trx_transient );
 
          void remove_permission( const permission_object& permission, bool is_trx_transient );
 
@@ -110,6 +113,18 @@ namespace eosio { namespace chain {
                               bool                                 allow_unused_keys = false
                             )const;
 
+         /**
+          * Verify FN-DSA-512 signatures against the F512 keys in the authorities this transaction declares,
+          * including account-permission links, and insert each verified key into keys. K1, R1, and WA are
+          * left to public-key recovery. A signature that verifies under none of those keys, or under two,
+          * fails the transaction.
+          */
+         void verify_f512_signatures( const vector<action>& actions,
+                                      const vector<signature_type>& signatures,
+                                      const digest_type& digest,
+                                      flat_set<public_key_type>& keys,
+                                      const std::function<void()>& checktime ) const;
+
          flat_set<public_key_type> get_required_keys( const transaction& trx,
                                                       const flat_set<public_key_type>& candidate_keys,
                                                       fc::microseconds provided_delay = fc::microseconds(0)
@@ -122,8 +137,10 @@ namespace eosio { namespace chain {
          const controller&    _control;
          chainbase::database& _db;
 
+         const authority* permission_authority( const permission_level& level, std::deque<authority>& held )const;
          void             assert_authority_keys( const authority& auth, const char* action )const;
          void             check_updateauth_authorization( const updateauth& update, const vector<permission_level>& auths )const;
+         void             check_setepoch_authorization( const setepoch& update, const vector<permission_level>& auths )const;
          void             check_deleteauth_authorization( const deleteauth& del, const vector<permission_level>& auths )const;
          void             check_linkauth_authorization( const linkauth& link, const vector<permission_level>& auths )const;
          void             check_unlinkauth_authorization( const unlinkauth& unlink, const vector<permission_level>& auths )const;

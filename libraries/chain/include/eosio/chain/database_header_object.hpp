@@ -28,10 +28,11 @@ namespace eosio { namespace chain {
           *         all changes up to and including Leap 5.0.
           *   - 3 : global_property_object now holds proposed_fin_pol_block_num and proposed_fin_pol,
           *         and removes kv_configuration in Spring 1.0
+          *   - 4 : permission_object stores auth_epoch. Replay required; the row layout changed.
           */
 
-         static constexpr uint32_t current_version            = 3;
-         static constexpr uint32_t minimum_version            = 3;
+         static constexpr uint32_t current_version            = 4;
+         static constexpr uint32_t minimum_version            = 4;
 
          id_type        id;
          uint32_t       version = current_version;
