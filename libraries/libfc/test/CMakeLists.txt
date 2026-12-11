@@ -3,6 +3,7 @@ add_executable( test_fc
         crypto/test_bls.cpp
         crypto/test_cypher_suites.cpp
         crypto/test_em_ed.cpp
+        crypto/test_f1024.cpp
         crypto/test_hash_functions.cpp
         crypto/test_k1_recover.cpp
         crypto/test_modular_arithmetic.cpp

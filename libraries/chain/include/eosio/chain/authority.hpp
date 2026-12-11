@@ -2,14 +2,23 @@
 #include <chainbase/chainbase.hpp>
 #include <eosio/chain/transaction.hpp>
 #include <eosio/chain/config.hpp>
+#include <fc/exception/exception.hpp>
 
+#include <cstring>
 #include <type_traits>
 
 namespace eosio { namespace chain {
 
 // same alternatives and indexes as public_key_type::storage_type; WA keys, of variable size, are stored packed
 using shared_public_key_data = std::variant<fc::ecc::public_key_shim, fc::crypto::r1::public_key_shim, shared_string,
-                                            fc::em::public_key_shim, fc::ed::public_key_shim>;
+                                            fc::em::public_key_shim, fc::ed::public_key_shim, shared_blob>;
+static_assert(std::variant_size_v<shared_public_key_data> == std::variant_size_v<public_key_type::storage_type>);
+// shared_blob is an existing chainbase string. A larger alternative would change the size of every
+// permission_object and make an existing state file unreadable.
+static_assert(sizeof(shared_blob) == sizeof(shared_string));
+static_assert(sizeof(shared_public_key_data) ==
+              sizeof(std::variant<fc::ecc::public_key_shim, fc::crypto::r1::public_key_shim, shared_string,
+                                  fc::em::public_key_shim, fc::ed::public_key_shim>));
 
 struct shared_public_key {
    explicit shared_public_key( shared_public_key_data&& p ) :
@@ -26,6 +35,12 @@ struct shared_public_key {
             fc::crypto::webauthn::public_key pub;
             fc::raw::unpack(ds, pub);
             public_key_storage = pub;
+         },
+         [&](const shared_blob& f1024key) {
+            FC_ASSERT(f1024key.size() == fc::f1024::public_key_size, "FN-DSA-1024 key in an authority has the wrong size");
+            fc::f1024::public_key_shim pub;
+            pub.bytes.assign(f1024key.data(), f1024key.data() + f1024key.size());
+            public_key_storage = std::move(pub);
          }
       }, pubkey);
       return std::move(public_key_storage);
@@ -47,6 +62,9 @@ struct shared_public_key {
          },
          [&](const shared_string& wa) {
             return wa == std::get<shared_string>(rhs.pubkey);
+         },
+         [&](const shared_blob& f1024key) {
+            return f1024key == std::get<shared_blob>(rhs.pubkey);
          }
       }, lhs.pubkey);
    }
@@ -64,6 +82,11 @@ struct shared_public_key {
             fc::crypto::webauthn::public_key pub;
             fc::raw::unpack(ds, pub);
             return pub == std::get<fc::crypto::webauthn::public_key>(r._storage);
+         },
+         [&](const shared_blob& f1024key) {
+            const auto& pub = std::get<fc::f1024::public_key_shim>(r._storage);
+            return f1024key.size() == pub.bytes.size()
+               && std::memcmp(f1024key.data(), pub.bytes.data(), f1024key.size()) == 0;
          }
       }, l.pubkey);
    }
@@ -125,6 +148,9 @@ struct shared_key_weight {
             assert(s.mutable_data() && s.size() == psz);
             fc::datastream<char*> ds(s.mutable_data(), psz);
             fc::raw::pack(ds, wa);
+         },
+         [&](const fc::f1024::public_key_shim& f1024key) {
+            key.pubkey.emplace<shared_blob>(std::string_view(f1024key.bytes.data(), f1024key.bytes.size()));
          }
       }, k.key._storage);
    }
