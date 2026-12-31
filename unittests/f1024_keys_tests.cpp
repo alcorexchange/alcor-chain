@@ -1,5 +1,6 @@
 #include <eosio/chain/authorization_manager.hpp>
 #include <eosio/chain/key_types.hpp>
+#include <eosio/chain/snapshot.hpp>
 #include <eosio/testing/tester.hpp>
 
 #include <fc/crypto/falcon1024.hpp>
@@ -8,6 +9,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <test_contracts.hpp>
+#include "snapshot_suites.hpp"
+#include "snapshot_tester.hpp"
 
 using namespace eosio;
 using namespace eosio::chain;
@@ -249,6 +252,49 @@ BOOST_AUTO_TEST_CASE(f1024_verify_host_function) try {
    BOOST_CHECK_EXCEPTION(call(verify_call(0, flipped, pub, msg)), eosio_assert_message_exception,
                          eosio_assert_message_is("f1024_verify returned an unexpected result"));
    t.produce_block();
+} FC_LOG_AND_RETHROW()
+
+BOOST_AUTO_TEST_CASE(required_keys_and_snapshot) try {
+   f1024_tester t;
+   auto trx = t.transfer_trx("faluser"_n, "eosio.token"_n, "1.0000 TKN");
+   auto required = t.control->get_authorization_manager().get_required_keys(
+      trx, {t.user_key.get_public_key(), t.hybrid_k1.get_public_key()});
+   BOOST_REQUIRE_EQUAL(required.size(), 1u);
+   BOOST_CHECK(*required.begin() == t.user_key.get_public_key());
+
+   auto hybrid = t.transfer_trx("falhyb"_n, "eosio.token"_n, "1.0000 TKN");
+   required = t.control->get_authorization_manager().get_required_keys(
+      hybrid, {t.hybrid_k1.get_public_key(), t.hybrid_f1024.get_public_key(), t.user_key.get_public_key()});
+   BOOST_CHECK(required == flat_set<public_key_type>({t.hybrid_k1.get_public_key(), t.hybrid_f1024.get_public_key()}));
+
+   t.produce_block();
+   t.control->abort_block();
+   auto writer = variant_snapshot_suite::get_writer();
+   t.control->write_snapshot(writer);
+   snapshotted_tester snap(t.get_config(), variant_snapshot_suite::get_reader(variant_snapshot_suite::finalize(writer)), 0);
+   BOOST_CHECK(snap.control->get_authorization_manager().get_permission({"faluser"_n, config::active_name}).auth.to_authority().keys.at(0).key == t.user_key.get_public_key());
+
+   signed_transaction transfer;
+   transfer.actions.emplace_back(snap.get_action("eosio.token"_n, "transfer"_n, {{"faluser"_n, config::active_name}},
+                                                mvo()("from", "faluser")("to", "eosio.token")("quantity", "1.0000 TKN")("memo", "snap")));
+   snap.set_transaction_headers(transfer);
+   transfer.sign(t.user_key, snap.get_chain_id());
+   snap.push_transaction(transfer);
+   BOOST_CHECK_EQUAL(snap.get_currency_balance("eosio.token"_n, tkn, "faluser"_n), asset::from_string("99.0000 TKN"));
+   snap.produce_block();
+
+   auto bin_writer = buffered_snapshot_suite::get_writer();
+   t.control->write_snapshot(bin_writer);
+   snapshotted_tester bin_snap(t.get_config(), buffered_snapshot_suite::get_reader(buffered_snapshot_suite::finalize(bin_writer)), 1);
+   BOOST_CHECK(bin_snap.control->get_authorization_manager().get_permission({"faluser"_n, config::active_name}).auth.to_authority().keys.at(0).key == t.user_key.get_public_key());
+   signed_transaction bin_transfer;
+   bin_transfer.actions.emplace_back(bin_snap.get_action("eosio.token"_n, "transfer"_n, {{"faluser"_n, config::active_name}},
+                                                        mvo()("from", "faluser")("to", "eosio.token")("quantity", "1.0000 TKN")("memo", "binsnap")));
+   bin_snap.set_transaction_headers(bin_transfer);
+   bin_transfer.sign(t.user_key, bin_snap.get_chain_id());
+   bin_snap.push_transaction(bin_transfer);
+   BOOST_CHECK_EQUAL(bin_snap.get_currency_balance("eosio.token"_n, tkn, "faluser"_n), asset::from_string("99.0000 TKN"));
+   bin_snap.produce_block();
 } FC_LOG_AND_RETHROW()
 
 BOOST_AUTO_TEST_CASE(f1024_cannot_sign_blocks) try {
