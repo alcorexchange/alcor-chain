@@ -118,10 +118,12 @@ nodeos --genesis-json testnet/genesis.json \
   --p2p-peer-address acc.blckchnd.com:9876 \
   --p2p-peer-address 195.230.127.226:19876 \
   --chain-state-db-size-mb 16384 \
-  --max-reversible-blocks 36000
+  --max-reversible-blocks 7000
 ```
 
-`--max-reversible-blocks 36000` is 2 hours at 200 ms; the default 3600 is only 12 minutes.
+`--max-reversible-blocks 7000` is about 23 minutes at 200 ms; the default 3600 is 12 minutes. Do not go much higher: the blocks
+waiting for finality take memory on every node, about 3.3 GB at 7000 and 85 GB at 36000, so a node with 32 GB would run out of
+memory at about 22000.
 
 To skip the sync from genesis, start from a snapshot instead (ours: [testnet-snapshot-2026-11-29](https://github.com/alcorexchange/alcor-chain/releases/tag/testnet-snapshot-2026-11-29), block 2381793; or EOSUSA's, above): unpack it and replace
 `--genesis-json testnet/genesis.json` with `--snapshot <file>.bin` on the first start, with an empty data directory.
