@@ -2,6 +2,8 @@
 #include <fc/crypto/common.hpp>
 #include <fc/exception/exception.hpp>
 
+#include <cstring>
+
 namespace fc { namespace crypto {
    struct hash_visitor : public fc::visitor<size_t> {
       template<typename SigType>
@@ -18,6 +20,14 @@ namespace fc { namespace crypto {
       size_t operator()(const ed::signature_shim& sig) const {
          // public key (32) ‖ R (32) ‖ s (32): add up least significant digits of R and s
          return *(size_t*)&sig._data.data[64-sizeof(size_t)] + *(size_t*)&sig._data.data[96-sizeof(size_t)];
+      }
+
+      size_t operator()(const f1024::signature_shim& sig) const {
+         // The padded Falcon signature ends in zeros. The nonce sits at byte 1.
+         size_t h = 0;
+         if (sig.bytes.size() >= 1 + sizeof(size_t))
+            std::memcpy(&h, sig.bytes.data() + 1, sizeof(size_t));
+         return h;
       }
    };
 

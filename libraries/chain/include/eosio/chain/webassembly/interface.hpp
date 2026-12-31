@@ -1839,6 +1839,21 @@ namespace webassembly {
          int32_t ed25519_verify( span<const char> msg, span<const char> sig, span<const char> pub ) const;
 
          /**
+          * alcor-chain: verifies a padded Falcon-1024 signature (FN-DSA-1024). Available from genesis.
+          * The signature is the 1280-byte padded form (header 0x3A), not the 1289-byte account envelope.
+          * The public key is the 1793-byte Falcon-1024 key. Verification is integer NTT arithmetic.
+          *
+          * Import it in a contract as
+          *    __attribute__((eosio_wasm_import))
+          *    int32_t f1024_verify(const char* msg, uint32_t msg_len, const char* sig, uint32_t sig_len,
+          *                        const char* pub, uint32_t pub_len);
+          *
+          * @return 0 if the signature is valid; -1 if it is not, or if sig is not 1280 bytes, pub not 1793 bytes,
+          *         or msg is longer than config::f1024_verify_max_message_size.
+         */
+         int32_t f1024_verify( span<const char> msg, span<const char> sig, span<const char> pub ) const;
+
+         /**
           * Host function for G1 addition on the elliptic curve bls12-381
           *
           * @ingroup crypto

@@ -1,0 +1,37 @@
+% Shared preamble for Community Liquidity Protocol white papers.
+\usepackage[margin=1in]{geometry}
+\usepackage{lmodern}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{setspace}
+\setstretch{1.05}
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
+
+\newtheorem{definition}{Definition}
+\newtheorem{invariant}{Invariant}
+\newtheorem{assumption}{Assumption}
+
+\tikzset{
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=6pt, font=\small},
+  arr/.style={-{Latex}, thick},
+  darr/.style={-{Latex}, thick, dashed}
+}
+
+\newcommand{\PURE}{\textsc{Pure}}
+\newcommand{\CLP}{Community Liquidity Protocol}
+\newcommand{\DPoL}{\mbox{DPoL}}
+\newcommand{\BPV}{\mbox{BPV}}
+\newcommand{\NMF}{\mbox{NMF}}

@@ -1688,7 +1688,7 @@ struct controller_impl {
 
       // alcor-chain: the genesis key signs the first blocks, and EM and ED keys never sign blocks
       EOS_ASSERT( is_block_signing_key_type(genesis.initial_key.which()), misc_exception,
-                  "genesis initial_key ${k} is an EM or ED key: these keys sign transactions only, not blocks",
+                  "genesis initial_key ${k} is an EM, ED, or F1024 key: these keys sign transactions only, not blocks",
                   ("k", genesis.initial_key) );
 
       // genesis state starts in legacy mode
@@ -3106,9 +3106,17 @@ struct controller_impl {
             trx_context.delay = fc::seconds(trn.delay_sec);
 
             if( check_auth ) {
+               auto keys = trx->recovered_keys();
+               authorization.verify_f1024_signatures(
+                       trn.actions,
+                       trn.signatures,
+                       trn.sig_digest(chain_id, trn.context_free_data),
+                       keys,
+                       [&trx_context](){ trx_context.checktime(); }
+               );
                authorization.check_authorization(
                        trn.actions,
-                       trx->recovered_keys(),
+                       keys,
                        {},
                        trx_context.delay,
                        [&trx_context](){ trx_context.checktime(); },

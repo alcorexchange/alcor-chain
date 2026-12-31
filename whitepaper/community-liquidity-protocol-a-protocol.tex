@@ -1,0 +1,578 @@
+\documentclass[11pt]{article}
+\input{clp-preamble.tex}
+\input{clp-diagrams.tex}
+\input{clp-assets.tex}
+
+\title{Community Liquidity Protocol:\\A Pure Liquid Economic System for Community Chain}
+\author{Douglas Butner\\Community Chain}
+\date{Version 0.1.4 --- December 2026}
+
+\begin{document}
+\maketitle
+
+\noindent\textbf{Legal Disclaimer.}
+Nothing in this white paper is an offer to sell, or the solicitation of an offer to buy, any tokens.
+This paper is published to specify an economic system and to receive public review.
+Parameters marked adjustable may change.
+PURE, locked ranges, and liquidity provision carry market risk.
+A lock is only as strong as the chain that enforces it.
+
+\begin{abstract}
+This paper proposes the Community Liquidity Protocol (CLP), an economic system in which the native unit PURE is issued only as locked inventory against quote assets.
+Inflation is rejected as the monetary base: newly printed units create claims without creating inventory that can redeem those claims.
+At genesis, 10\% of the PURE supply is posted equally into the five launch stablecoin pools---2\% each in USDC, USDT, USDG, RLUSD, and PYUSD---to enable true early price discovery.
+Another 10\% is reserved for the initial addition of pools across the first two holder voting sessions, and the remaining 80\% is locked inside the New Market Fund (\NMF) for decaying, vote-directed opening of new markets which provide ranges where PURE can be purchased using the new liquid asset.
+Circulation occurs only when a buyer swaps quote into a locked range.
+Redemption is the reverse swap.
+PURE-side fees pay liquidity providers.
+Quote-side fees default to a 50/50 split between the Block Producer Vault (\BPV) and the holder-governed treasury.
+When a finite launch range clears, its quote is streamed through the DCA hook, and the bought PURE is credited to the \NMF.
+Community liquidity providers earn lock-weighted PURE-side fees and elect block producers by delegated proof of liquidity, scaled by each producer's PURE-stake rank.
+Protocol-owned launch ranges do not vote.
+\end{abstract}
+
+\section{Introduction}
+
+A blockchain economy needs a unit that can be sold back into something the holder actually wanted.
+Most chain-native units fail that test.
+They are issued by inflation schedules, validator rewards, or discretionary mints.
+The new units are claims.
+They are not inventory of a quote asset.
+
+Inflation is a poor basis for a lasting economic system for three reasons.
+First, it taxes holders who do not receive the new issue, including holders who provided the activity that made the chain useful.
+Second, it pays producers and programs with dilution rather than with fees earned from use.
+Third, it trains the market to treat the token as a claim on future issuance, not as a claim on a reserve.
+When the bid for that future disappears, there is no curve to sell into.
+
+Backed tokens often fail a second test.
+The backing is a mint key, a pool the operator can empty, or a wrap with no local inventory.
+A screenshot of reserves is not a reserve.
+
+CLP takes the opposite construction.
+PURE begins locked: a launch slice in ranges against quote, an expansion tranche, and an \NMF{} reserve.
+The quote that remains in live ranges is the backing.
+Hooks enforce fee routing, producer pay, lock multipliers, and new-market funding.
+Delegated proof of liquidity (\DPoL) lets community liquidity elect producers, while producer PURE stake ranks how much of that vote becomes effective.
+
+The design draws on concentrated liquidity~\cite{uniswapv3,uniswapv4} and time-weighted execution~\cite{twamm}.
+
+\section{Outline}
+
+The remainder of this article is organized as follows.
+Overall system design is described in Section~\ref{sec:design}.
+Pure Liquid issuance, ranges, and locks are described in Section~\ref{sec:pure}.
+Hook mechanisms for fees, DCA buyback, and the New Market Fund are described in Section~\ref{sec:hooks}.
+Delegated proof of liquidity is described in Section~\ref{sec:dpol}.
+System architecture, holder governance, limits, and attacks are analyzed in Section~\ref{sec:arch}.
+
+\section{System Design}
+\label{sec:design}
+
+Community Chain hosts a native market with Uniswap v4-style hooks.
+A hook is pool-attached logic that runs at defined points: before and after swaps, on liquidity changes, and on fee collection.
+The pool prices the trade.
+The hook decides what happens to inventory rules, fees, buybacks, and locks.
+
+Assets that arrive from another chain enter through a permissionless bridge at one-to-one.
+One unit locked on the foreign chain credits one wrapped unit on Community Chain.
+
+Launch quote markets with protocol-owned ranges are the regulated assets \LaunchQuotes.
+At genesis, 10\% of the PURE supply is posted equally into those five pools: 2\% of supply in each.
+Each launch pool uses the PURE stablecoin-sale ranges in Table~\ref{tab:ranges}.
+Another 10\% is reserved for the first two holder voting sessions.
+The remaining 80\% is locked in the \NMF.
+Those dollar bands start at a \$1.5M market cap and finish the target-cap band at \$110M.
+
+Figure~\ref{fig:system} shows the flow.
+A trader swaps quote for PURE, or PURE for quote.
+Swap fees split by asset side.
+Community liquidity providers receive PURE-side fees and receive \DPoL{} vote weight.
+Quote-side fees credit the \BPV{} and the treasury.
+Cleared-range buyback credits the New Market Fund.
+Holders vote treasury proposals and, on a six-month cycle, new markets.
+Producers must stake PURE to convert delegated votes into schedule weight.
+
+\FigSystemDesign
+
+After launch, any account may buy PURE, and any account may add liquidity to a range.
+Community liquidity thickens the book and creates \DPoL{} weight.
+
+\section{Pure Liquid}
+\label{sec:pure}
+
+\subsection{Definition}
+
+\begin{definition}[Pure Liquid]
+A token is Pure Liquid when (i) the full supply begins locked, either as the token side of ranged positions or as vault inventory that may enter only locked ranges, (ii) those positions and vaults cannot be opened by an operator key, (iii) circulating units exist only because quote was swapped in, or because governance approved a treasury spend, and (iv) redemption is sale back into live pools.
+\end{definition}
+
+Backing is the quote inventory still held by the curve, together with locked PURE inventory that has not yet been purchased.
+It is not a custodial letter, a fractional reserve, or an inflation budget.
+
+\subsection{Ranged liquidity}
+
+A ranged position is a market only between a lower tick and an upper tick~\cite{uniswapv3}.
+Outside that band the position is one-sided and earns no swap fees until price returns.
+A single full-range position from the minimum tick to the maximum tick spreads capital across prices no buyer paid.
+A single narrow band is brittle: once cleared, the book can go idle.
+
+CLP therefore uses a ladder of ranges plus a thin full-range path.
+The same supply shares are used for the PURE stablecoin sale, for ecosystem launchpads, and for \NMF{} seeds:
+8.82\%, 14.71\%, 23.53\%, 38.24\%, and 14.70\%.
+The first three bands and the target-cap band buy back when they clear.
+The always-on path does not fully clear.
+
+Figure~\ref{fig:ranges} and Table~\ref{tab:ranges} give the PURE launch ranges for the initial sale against the five stablecoins.
+The initial market cap is \$1.5M.
+The fourth range, the 38.24\% target-cap band, ends at \$110M.
+The dollar figures are quote-side market capitalization of PURE when the quote is USD-pegged.
+
+\FigRangeLadder
+
+\begin{table}[H]
+\centering
+\caption{PURE launch ranges for the initial stablecoin sale.}
+\label{tab:ranges}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Supply share & Band & On clear & Role \\
+\midrule
+8.82\% & \$1.5M to \$3.8M & DCA buyback to \NMF & Ladder 1 \\
+14.71\% & \$3.8M to \$9.5M & DCA buyback to \NMF & Ladder 2 \\
+23.53\% & \$9.5M to \$32M & DCA buyback to \NMF & Ladder 3 \\
+38.24\% & \$32M to \$110M & DCA buyback to \NMF & Target cap band \\
+14.70\% & Min tick to max tick & Does not fully clear & Always-on path \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A range is \emph{cleared} when spot has walked through the band and the position holds only quote.
+
+Figure~\ref{fig:launchpad} and Table~\ref{tab:launchpad} give the recommended ecosystem launchpad template.
+Those dollar bands are the original launchpad ladder and end under \$10M.
+A launchpad may pair a new token against any bridged asset or against PURE itself.
+Non-USD pairings keep the same proportional band multipliers.
+
+\FigLaunchpadLadder
+
+\begin{table}[H]
+\centering
+\caption{Recommended ecosystem launchpad template.}
+\label{tab:launchpad}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Supply share & Band & On clear & Role \\
+\midrule
+8.82\% & \$8k to \$33.9k & DCA buyback & Ladder 1 \\
+14.71\% & \$33.9k to \$144k & DCA buyback & Ladder 2 \\
+23.53\% & \$144k to \$984k & DCA buyback & Ladder 3 \\
+38.24\% & \$984k to \$6.74M & DCA buyback & Target cap band \\
+14.70\% & Min tick to max tick & Does not fully clear & Always-on path \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ranges} is the PURE stablecoin-sale template.
+Table~\ref{tab:launchpad} is the launchpad template.
+Neither dollar ladder is copied onto a later \NMF{} market.
+Once PURE has a live price in the five stablecoin pools, a new market such as PURE/BTC or PURE/NVDA uses the same five shares, anchored to the live PURE/$X$ ratio in Section~\ref{sec:nmf}.
+
+\subsection{Locks}
+
+A lock prevents removal of inventory until a stated time.
+The lock may be extended.
+It may not be shortened by privilege.
+Swaps continue.
+Fees may still be collected.
+
+Protocol launch ranges start locked.
+The expansion tranche and the \NMF{} reserve start locked in vaults.
+Community LPs choose a lock duration.
+Longer locks receive a larger share of LP fees, as specified in Section~\ref{sec:hooks}.
+
+\subsection{Invariants}
+
+\begin{invariant}[No silent unbacking]
+While a protocol range or genesis vault is locked, its inventory cannot be withdrawn by an operator key.
+\end{invariant}
+
+\begin{invariant}[Purchase circulation]
+PURE held outside protocol ranges entered circulation only through a swap or a governance-approved treasury spend.
+Removing PURE from a community LP position returns PURE that was already in circulation.
+No inflation schedule mints PURE to pay producers.
+\end{invariant}
+
+\section{Hook Mechanisms}
+\label{sec:hooks}
+
+\subsection{Fee split}
+
+A swap pays its fee in the asset that entered the pool.
+
+PURE-side fees are paid entirely to liquidity providers.
+Lock multipliers in Table~\ref{tab:locks} weight that PURE-side stream.
+
+Quote-side fees split at the \BPV{} ratio $\rho$, default $\rho = 0.50$:
+\begin{align}
+V_{\mathrm{BP}} &= \rho F_q, \\
+T_q &= (1-\rho) F_q,
+\end{align}
+where $F_q$ is quote-side fee inventory, $V_{\mathrm{BP}}$ is the \BPV{} allocation, and $T_q$ is the treasury allocation of quote fees.
+The ratio $\rho$ is adjustable by holder governance.
+Quote-side fees do not pay liquidity providers.
+
+The \BPV{} converts $V_{\mathrm{BP}}$ to USDC and holds that USDC.
+Base pay from the \BPV{} is USDC to active block producers.
+Any USDC surplus above baseline producer pay is distributed to producers that provide additional verified infrastructure, such as RPC nodes, history APIs, indexing, and archive nodes.
+Top PURE-stakers among producers receive an additional USDC bonus from \BPV{} surplus.
+
+The treasury share $T_q$ is streamed through the DCA hook.
+Bought PURE from that stream is credited to the holder-governed treasury.
+
+Figure~\ref{fig:fees} shows the default routing.
+
+\FigFeeFlow
+
+\subsection{DCA buyback}
+
+The DCA hook implements the Uniswap v4 TWAMM pattern~\cite{twamm,uniswapv4}.
+A buyback order names an input amount of quote, a duration, and the PURE/quote pool.
+The hook executes a slice as the first pool action of each interval, before ordinary swaps in that interval.
+This reduces single-print impact and places the protocol buy ahead of same-interval taker flow.
+
+Two sources feed the hook:
+\begin{enumerate}[leftmargin=1.4em]
+\item the treasury share $T_q$ of quote-side fees, whose PURE output credits the treasury;
+\item all quote inventory of a cleared finite range, including launch, launchpad, and \NMF{} bands, whose PURE output credits the New Market Fund.
+\end{enumerate}
+
+When a finite range clears, the position holds only quote.
+DCA converts that quote into PURE.
+The bought PURE is not left as an idle bid.
+It is inventory of the New Market Fund.
+
+The full-range share remains posted from the minimum tick to the Uniswap v4 maximum tick.
+It is thin by design.
+Its job is continuity of path, not depth.
+
+DCA duration is a configurable protocol parameter.
+
+Figure~\ref{fig:clear} summarizes clearing.
+
+\FigClearPaths
+
+\subsection{New Market Fund}
+\label{sec:nmf}
+
+The New Market Fund (\NMF) holds the 80\% genesis reserve and later PURE bought with cleared-range quote.
+\NMF{} PURE cannot be spent on grants or team payouts.
+It can be deployed only into locked, one-sided liquidity ranges for markets that holders admit.
+That deployment places PURE back into locked ranges.
+It does not mint new PURE.
+If a later rule paid \NMF{} PURE to an account outside a range, circulating supply would rise by that amount.
+
+The 10\% expansion tranche is a locked genesis allocation used only for the first two voting sessions.
+Each of those two cycles may deploy half of that tranche, 5\% of total supply, into winning markets.
+Any unused remainder after the second cycle joins the \NMF.
+
+Holders choose new markets on a six-month cycle:
+\begin{enumerate}[leftmargin=1.4em]
+\item three months to nominate assets;
+\item three months to vote among the nominated assets.
+\end{enumerate}
+Every six months, the winning assets receive new PURE markets.
+
+After the two-cycle expansion tranche is deployed, the \NMF{} releases on a geometric decay.
+Let $N_k$ be the PURE balance in the \NMF{} at the start of cycle $k$, including the unallocated genesis reserve and any cleared-range buybacks received in the prior cycle.
+Each cycle releases a capped fraction $\alpha$:
+\begin{equation}
+A_k = \alpha \cdot N_k.
+\end{equation}
+The default is $\alpha = 0.10$.
+Governance may change $\alpha$ inside a hard cap $\alpha \le 0.20$.
+$A_k$ is divided among the winning assets for cycle $k$ pro-rata by \NMF{} vote weight $w$.
+Governance may instead split $A_k$ equally across the top $m$ winners.
+
+Because each cycle deploys only a percentage of the remaining balance, the \NMF{} decays and does not hit zero even without new buybacks.
+At $\alpha = 0.10$ every six months with zero buybacks, about 81\% of the starting \NMF{} remains after two decay cycles, about 35\% after ten, and about 12\% after twenty.
+Cleared-range buybacks replenish $N_k$.
+
+Because the \NMF{} holds PURE rather than the new quote asset $X$, each new market is seeded one-sided above a reference price.
+Buyers of that market supply the quote side through swaps.
+
+The protocol computes the initial implied exchange rate $P_0$ of PURE denominated in asset $X$:
+\begin{equation}
+P_0 = \frac{P_{\mathrm{PURE/USD}}}{P_{X/\mathrm{USD}}},
+\end{equation}
+where $P_{\mathrm{PURE/USD}}$ is the liquidity-weighted TWAP across the five core stablecoin pools, and $P_{X/\mathrm{USD}}$ is an on-chain oracle or reference feed for asset $X$.
+If no oracle exists, governance or an auction sets the fallback $P_{X/\mathrm{USD}}$.
+
+The protocol places the cycle allocation for $X$ one-sided, starting at the nearest valid tick above $P_0$, for example at $1.01 P_0$.
+That placement avoids an instant arbitrage drain below the established stablecoin price of PURE.
+
+Let $A_{k,X}$ be the PURE assigned to asset $X$ in cycle $k$.
+\NMF{} seeds use the same five shares as Table~\ref{tab:ranges} and Table~\ref{tab:launchpad}.
+Finite \NMF{} bands, including the target-cap band, buy back to the \NMF{} when they clear.
+The always-on path does not fully clear.
+Price edges are relative multiples of $P_0$, using the same spacing as the PURE launch ladder:
+
+\begin{table}[ht]
+\centering
+\caption{Price-anchored \NMF{} seed for a newly admitted market.}
+\label{tab:nmfseed}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Share of $A_{k,X}$ & Range & On clear & Role \\
+\midrule
+8.82\% & first tick above $P_0$ to $2.5 P_0$ & DCA buyback to \NMF & Ladder 1 \\
+14.71\% & $2.5 P_0$ to $6.3 P_0$ & DCA buyback to \NMF & Ladder 2 \\
+23.53\% & $6.3 P_0$ to $21 P_0$ & DCA buyback to \NMF & Ladder 3 \\
+38.24\% & $21 P_0$ to $73 P_0$ & DCA buyback to \NMF & Target cap band \\
+14.70\% & first tick above $P_0$ to max tick & Does not fully clear & Always-on path \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Vote weight accrues continuously per PURE.
+While a vote stands, each unit of PURE earns one unit of weight per day:
+\begin{equation}
+w = \int b(t)\, dt,
+\end{equation}
+where $b(t)$ is the holder's PURE balance at time $t$.
+This is the continuous form of days times balance.
+A sale or transfer reduces later accrual at once.
+Newly acquired PURE starts accruing only from the time of acquisition.
+If the holder changes the voted asset, $w$ resets to $0$ for the newly chosen asset.
+
+\subsection{LP lock multipliers}
+
+An LP earns PURE-side fees while spot is inside the position band.
+Lock duration multiplies that fee weight.
+The extras sit on a base of $1$:
+
+\begin{table}[ht]
+\centering
+\caption{Default LP lock multipliers.}
+\label{tab:locks}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Lock & Extra & Fee weight \\
+\midrule
+Unlocked & $0$ & $1.00\times$ \\
+3 months & $+0.25$ & $1.25\times$ \\
+1 year & $+0.50$ & $1.50\times$ \\
+2 years & $+1.00$ & $2.00\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+If two positions have equal in-range liquidity and weights $1$ and $2$, the two-year lock receives twice the PURE-side fee share of the unlocked position.
+Locks may be extended and may not be cut short.
+These multipliers apply to PURE-side swap fees.
+They do not apply to quote-side fees, which go to the \BPV{} and the treasury.
+
+Fee weight and \DPoL{} vote weight both start from posted community liquidity.
+They are not the same quantity.
+Fees follow the lock multiplier.
+Producer votes follow community LP position size under the \DPoL{} rules.
+
+\section{Delegated Proof of Liquidity}
+\label{sec:dpol}
+
+\subsection{Description}
+
+\DPoL{} elects block producers from community liquidity, then scales that election by producer PURE stake.
+Protocol-owned launch ranges are excluded from \DPoL{} voting.
+Only community LP positions carry producer-vote weight.
+
+\subsection{Vote weight}
+
+Each community LP position $i$ carries vote weight $v_i$ equal to the liquidity posted in that position.
+Unlocked positions vote.
+Out-of-range positions vote.
+Lock multipliers change fee share only.
+They do not change \DPoL{} weight.
+Protocol-owned launch ranges and \NMF{} ranges have $v_i = 0$.
+The owner delegates $v_i$ to one or more producers.
+Let $D_p$ be the sum of weights delegated to producer $p$.
+
+\subsection{Stake rank and efficacy}
+
+Producers are ranked by staked PURE, highest first.
+Let $r_p$ be the stake rank of producer $p$ among producers with strictly positive stake.
+Efficacy is
+\begin{equation}
+e(r_p) =
+\begin{cases}
+0 & \text{if producer $p$ has zero PURE stake}, \\
+\max\bigl(0.01,\, 1 - 0.05(r_p-1)\bigr) & \text{otherwise}.
+\end{cases}
+\end{equation}
+Thus rank 1 has $e=1.00$, rank 2 has $e=0.95$, rank 20 has $e=0.05$, and rank 21 or worse has $e=0.01$.
+
+Effective votes are
+\begin{equation}
+V_p = e(r_p)\, D_p.
+\end{equation}
+A producer with large $D_p$ and zero stake still has $V_p = 0$.
+
+\FigDPoL
+
+\begin{table}[ht]
+\centering
+\caption{Producer stake-rank efficacy.}
+\label{tab:rank}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Stake rank & Efficacy \\
+\midrule
+1 & 100\% \\
+2 & 95\% \\
+3 & 90\% \\
+$\vdots$ & $-5\%$ per rank \\
+20 & 5\% \\
+21 and below, stake $>0$ & 1\% \\
+Zero PURE stake & 0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The producer schedule is ordered by $V_p$.
+Exact schedule size and finalizer rules belong to the host chain; CLP supplies the weight.
+
+\subsection{Why stake and liquidity both appear}
+
+Liquidity without a producer bond lets a popular endpoint convert LP votes into block rights with nothing at risk.
+Stake without LP votes lets idle coin outweigh posted markets.
+\DPoL{} requires both: community LPs choose, and producers must rank in PURE stake for that choice to become effective.
+
+\section{System Architecture}
+\label{sec:arch}
+
+\subsection{Launch and later listings}
+
+Launch quote markets with systemic liquidity: \LaunchQuotes.
+
+The following assets are bridged at launch where the host technology allows.
+PURE markets may be opened for them.
+The protocol does not add systemic liquidity to these pools:
+\BridgeNoSystemic, and others added periodically.
+
+Bridged tokenized stocks at launch, chosen for liquidity:
+\LaunchStocks.
+
+Any permissionless PURE pool, including a launch pool opened without systemic liquidity, inherits the same fee hook, DCA hook, and \DPoL{} eligibility for community LP positions.
+Later assets enter by the \NMF{} cycle in Section~\ref{sec:hooks}.
+\NMF{}-funded markets use the price-anchored one-sided seed in that section.
+
+\subsection{Components}
+
+\paragraph{Bridge.}
+Permissionless one-to-one wrap of foreign assets.
+Wrapped units are quote inventory.
+
+\paragraph{Pool manager.}
+Holds PURE/quote pools, ticks, positions, and hook bindings.
+
+\paragraph{Launch vault.}
+Posts 10\% of PURE supply equally into the five launch quote pools, 2\% each, using the default ranges, and records locks.
+Holds the 10\% two-cycle expansion tranche and the 80\% \NMF{} reserve until those inventories are deployed under the listing rules.
+
+\paragraph{Fee hook.}
+Pays 100\% of PURE-side fees to LPs by lock weight.
+Splits quote-side fees by the ratio $\rho$ between the \BPV{} and the treasury.
+
+\paragraph{DCA hook.}
+Accepts the treasury share of quote-side fees and cleared-range quote; executes TWAMM slices; credits treasury-share PURE to the treasury and cleared-range PURE to the \NMF.
+
+\paragraph{Block Producer Vault.}
+Holds USDC converted from the \BPV{} share of quote-side fees.
+Pays baseline producer USDC, infrastructure surplus, and top-staker USDC bonuses.
+
+\paragraph{\DPoL{} module.}
+Records community LP vote weight, delegations, producer PURE stake, ranks, and $V_p$.
+Ignores protocol-owned launch ranges.
+
+\paragraph{Treasury.}
+Holds PURE bought with the treasury share $T_q$.
+Holders vote which proposals may spend treasury PURE.
+A treasury spend that moves PURE to an account outside a protocol range increases circulating supply by that amount.
+
+\paragraph{New Market Fund.}
+Holds the 80\% genesis reserve and PURE bought with cleared-range quote.
+Holders nominate and vote new markets.
+After the two-cycle expansion, each cycle deploys $A_k = \alpha \cdot N_k$.
+\NMF{} PURE is posted as one-sided protocol liquidity above the oracle-derived price $P_0$ in admitted markets.
+
+\subsection{Holder position}
+
+A circulating PURE holder can redeem into the ranges, vote treasury proposals, and vote the \NMF{} listing cycle.
+Use pays LPs in PURE-side fees.
+Quote-side fees pay producers through the \BPV{} and fund a treasury that holders steer.
+Cleared-range buyback pays the \NMF{} that holders use to open later markets.
+
+\subsection{Limits}
+
+\paragraph{Market risk.}
+Ranges can lose value if quote or PURE prices move against the position.
+Locks prevent withdrawal.
+They do not prevent impermanent loss.
+
+\paragraph{Buyback capacity.}
+DCA support is bounded by the treasury share of quote fees and by cleared-range inventory.
+It is not an unlimited bid.
+
+\paragraph{Quote quality.}
+A wrapped quote is only as sound as the bridge and the foreign asset.
+
+\paragraph{Oracle quality.}
+An \NMF{} seed is only as sound as $P_{\mathrm{PURE/USD}}$ and $P_{X/\mathrm{USD}}$.
+A stale or captured feed can place $P_0$ off the live stablecoin price.
+
+\paragraph{Governance latency.}
+Adjustable parameters (the ratio $\rho$, the release fraction $\alpha$, DCA duration) move at proposal speed.
+New markets move on the six-month \NMF{} cycle.
+
+\subsection{Attacks}
+
+\paragraph{Range pull.}
+Mitigated by locks that cannot be shortened.
+Any path that can unlock early is a break of Pure Liquid.
+
+\paragraph{Buyback sandwich.}
+Mitigated in part by TWAMM execution as the first pool action of the interval~\cite{twamm}.
+Thin pools remain manipulable; buyback belongs on markets deep enough that moving them costs more than the order.
+
+\paragraph{Empty producer stake.}
+Mitigated by $e=0$ at zero PURE stake.
+Delegation alone cannot seat a producer.
+
+\paragraph{Rank capture.}
+A producer who buys rank 1 converts 100\% of delegated votes.
+This is intentional: stake rank is scarce.
+It is also a concentration risk.
+The 5\% decay and the 1\% floor keep lower ranks live, but they do not make stake irrelevant.
+
+\paragraph{Inflation relapse.}
+Any later mint of PURE outside purchase accounting breaks the issuance invariant.
+
+\section{Conclusion}
+
+Inflation issues claims without issuing a reserve.
+CLP locks PURE at genesis, sells a launch slice only as ranged liquidity against quote, then lets purchase create circulation and sale create redemption.
+Multiple ranges keep the market elastic.
+Quote-side fees fund producer USDC pay and a holder-governed treasury.
+Cleared-range buyback replenishes the New Market Fund, which opens later markets on a six-month holder vote.
+Community liquidity providers earn lock-weighted PURE-side fees and elect producers, while producer PURE-stake rank decides how much of that election counts.
+
+The base of the economy is the clear risk of assets added by stakeholder vote, starting with US dollars as the liquidity base.
+Every dollar that enters from a sale adds to that base, and does not go to the pockets of insiders.
+
+\begin{thebibliography}{9}
+\bibitem{uniswapv3} H.~Adams, N.~Zinsmeister, M.~Salem, R.~Keefer, and D.~Robinson, ``Uniswap v3 Core,'' 2021.
+\bibitem{uniswapv4} Uniswap Labs, ``Uniswap v4 Core,'' and hook architecture, 2023--2024.
+\bibitem{twamm} Uniswap Labs, ``Uniswap v4 TWAMM Hook,'' 2023.
+\end{thebibliography}
+
+\end{document}

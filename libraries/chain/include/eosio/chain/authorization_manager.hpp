@@ -110,6 +110,18 @@ namespace eosio { namespace chain {
                               bool                                 allow_unused_keys = false
                             )const;
 
+         /**
+          * Verify FN-DSA-1024 signatures against the F1024 keys in the authorities this transaction declares,
+          * including account-permission links, and insert each verified key into keys. K1, R1, and WA are
+          * left to public-key recovery. A signature that verifies under none of those keys, or under two,
+          * fails the transaction.
+          */
+         void verify_f1024_signatures( const vector<action>& actions,
+                                      const vector<signature_type>& signatures,
+                                      const digest_type& digest,
+                                      flat_set<public_key_type>& keys,
+                                      const std::function<void()>& checktime ) const;
+
          flat_set<public_key_type> get_required_keys( const transaction& trx,
                                                       const flat_set<public_key_type>& candidate_keys,
                                                       fc::microseconds provided_delay = fc::microseconds(0)

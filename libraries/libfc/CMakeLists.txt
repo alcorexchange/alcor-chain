@@ -51,6 +51,19 @@ set( fc_sources
      src/crypto/elliptic_webauthn.cpp
      src/crypto/elliptic_em.cpp
      src/crypto/elliptic_ed.cpp
+     src/crypto/falcon1024/codec.c
+     src/crypto/falcon1024/common.c
+     src/crypto/falcon1024/fft.c
+     src/crypto/falcon1024/fips202.c
+     src/crypto/falcon1024/fpr.c
+     src/crypto/falcon1024/keygen.c
+     src/crypto/falcon1024/padded.c
+     src/crypto/falcon1024/pqclean.c
+     src/crypto/falcon1024/randombytes.c
+     src/crypto/falcon1024/rng.c
+     src/crypto/falcon1024/sign.c
+     src/crypto/falcon1024/vrfy.c
+     src/crypto/falcon1024.cpp
      src/crypto/signing_message.cpp
      src/crypto/rand.cpp
      src/crypto/public_key.cpp
@@ -95,6 +108,21 @@ find_package(ZLIB REQUIRED)
 
 target_include_directories(fc PUBLIC include)
 
+# Falcon-1024 key generation is seconds at -O0. The integer verifier and signer stay deterministic at -O2.
+set_source_files_properties(
+  src/crypto/falcon1024/codec.c
+  src/crypto/falcon1024/common.c
+  src/crypto/falcon1024/fft.c
+  src/crypto/falcon1024/fips202.c
+  src/crypto/falcon1024/fpr.c
+  src/crypto/falcon1024/keygen.c
+  src/crypto/falcon1024/padded.c
+  src/crypto/falcon1024/pqclean.c
+  src/crypto/falcon1024/rng.c
+  src/crypto/falcon1024/sign.c
+  src/crypto/falcon1024/vrfy.c
+  PROPERTIES COMPILE_OPTIONS "-O2")
+
 # libsodium (ED keys) stays private to fc: no public fc header includes sodium.h
 target_link_libraries(fc PRIVATE sodium)
 
@@ -102,7 +130,7 @@ target_link_libraries(fc PRIVATE sodium)
 set_source_files_properties(src/crypto/elliptic_webauthn.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/include/fc/crypto/webauthn_json/include")
 
 if(WIN32)
-  target_link_libraries( fc PUBLIC ws2_32 mswsock userenv )
+  target_link_libraries( fc PUBLIC ws2_32 mswsock userenv bcrypt )
 endif()
 
 if(APPLE)

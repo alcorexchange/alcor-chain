@@ -18,16 +18,18 @@ namespace fc { namespace crypto {
          "R1",
          "WA",
          "EM", // alcor-chain
-         "ED"  // alcor-chain
+         "ED", // alcor-chain
+         "F1024"
       };
    };
 
    class public_key
    {
       public:
-         // 0 K1, 1 R1, 2 WA, 3 EM (alcor-chain, secp256k1 / MetaMask), 4 ED (alcor-chain, ed25519 / Solana)
+         // 0 K1, 1 R1, 2 WA, 3 EM (alcor-chain, secp256k1 / MetaMask), 4 ED (alcor-chain, ed25519 / Solana),
+         // 5 F1024 (FN-DSA-1024, stored on the authority; the signature does not carry it)
          using storage_type = std::variant<ecc::public_key_shim, r1::public_key_shim, webauthn::public_key,
-                                           em::public_key_shim, ed::public_key_shim>;
+                                           em::public_key_shim, ed::public_key_shim, f1024::public_key_shim>;
 
          public_key() = default;
          public_key( public_key&& ) = default;
@@ -47,6 +49,9 @@ namespace fc { namespace crypto {
          // serialize to/from string
          explicit public_key(const std::string& base58str);
          std::string to_string(const fc::yield_function_t& yield) const;
+
+         bool matches_f1024_hint(const signature& sig) const;
+         bool verify_f1024(const sha256& digest, const signature& sig) const;
 
          storage_type _storage;
 
