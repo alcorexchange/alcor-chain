@@ -1,0 +1,143 @@
+% Shared TikZ figures. Include after clp-preamble.tex.
+
+\newcommand{\FigSystemDesign}{%
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=5pt, font=\small, minimum width=2.7cm},
+  arr/.style={-{Latex}, thick}
+]
+  \node[box, fill=gray!10] (foreign) at (0,0) {Foreign chain\\asset};
+  \node[box, fill=gray!10] (bridge) at (3.5,0) {Permissionless\\bridge, 1:1};
+  \node[box, fill=gray!10] (wrap) at (7.0,0) {Wrapped quote\\on Community Chain};
+  \node[box, fill=blue!8, minimum width=4.2cm] (pool) at (3.5,-1.8) {PURE / quote pool\\Uniswap v4-style hooks};
+  \node[box, fill=green!10, minimum width=2.5cm] (lp) at (-0.15,-3.7) {Community LPs\\fees + \DPoL{} votes};
+  \node[box, fill=orange!12, minimum width=2.7cm] (dca) at (3.5,-3.7) {DCA / TWAMM hook\\cleared-range buyback};
+  \node[box, fill=yellow!15, minimum width=2.7cm] (funds) at (7.15,-3.7) {Treasury, \BPV, \NMF\\holder votes};
+  \node[box, fill=red!8, minimum width=4.2cm] (prod) at (3.5,-5.6) {Block producers\\PURE stake rank};
+  \draw[arr] (foreign) -- (bridge);
+  \draw[arr] (bridge) -- (wrap);
+  \draw[arr] (wrap.south) -- ++(0,-0.45) -| (pool.east);
+  \draw[arr] (pool.south) -- (dca.north);
+  \draw[arr] (pool.south west) -- (lp.north);
+  \draw[arr] (dca.east) -- (funds.west);
+  \draw[arr] (lp.south) -- (prod.north west);
+  \draw[arr] (funds.south) -- (prod.north east);
+\end{tikzpicture}
+\caption{System design. Wrapped quote enters through a one-to-one bridge. PURE is ranged against that quote. Quote-side fees credit the \BPV{} and the treasury. Cleared-range buyback credits the New Market Fund.}
+\label{fig:system}
+\end{figure}
+}
+
+\newcommand{\FigRangeLadder}{%
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1.05cm,y=0.85cm]
+  \draw[-{Latex}, thick] (0,0) -- (10.6,0) node[right,font=\small] {market cap};
+  \foreach \x/\lab in {0.3/8k, 2.1/120k, 3.7/1.5M, 5.5/15M, 7.7/69M, 10.0/max} {
+    \draw (\x,0.08) -- (\x,-0.08);
+    \node[below,font=\scriptsize] at (\x,-0.12) {\lab};
+  }
+  \fill[blue!30] (0.3,0.35) rectangle (2.1,1.05);
+  \node[font=\scriptsize] at (1.2,0.70) {8.82\%};
+  \fill[blue!40] (2.1,0.35) rectangle (3.7,1.05);
+  \node[font=\scriptsize] at (2.9,0.70) {14.71\%};
+  \fill[blue!50] (3.7,0.35) rectangle (5.5,1.05);
+  \node[font=\scriptsize] at (4.6,0.70) {23.53\%};
+  \fill[blue!60] (5.5,0.35) rectangle (7.7,1.05);
+  \node[font=\scriptsize] at (6.6,0.70) {38.24\%};
+  \fill[orange!35] (0.3,1.25) rectangle (10.0,1.85);
+  \node[font=\scriptsize] at (5.15,1.55) {14.70\% full range, min tick to max tick};
+  \node[font=\scriptsize, anchor=west] at (0.3,2.25) {Blue: finite bands, cleared quote to DCA then \NMF. Orange: always-on path.};
+\end{tikzpicture}
+\caption{Default launch ranges and recommended launchpad template. Supply shares sum to 100\%. Axis marks are quote-side market capitalization when the quote is USD-pegged.}
+\label{fig:ranges}
+\end{figure}
+}
+
+\newcommand{\FigFeeFlow}{%
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=7mm and 9mm]
+  \node[box] (swap) {Swap};
+  \node[box, below left=10mm and 8mm of swap] (purefee) {PURE-side fee};
+  \node[box, below right=10mm and 8mm of swap] (quotefee) {Quote-side fee};
+  \node[box, fill=green!10, below=10mm of purefee] (lp1) {100\% to LPs};
+  \node[box, fill=red!8, below left=10mm and 0mm of quotefee] (bpv) {50\% to \BPV};
+  \node[box, fill=yellow!15, below right=10mm and 0mm of quotefee] (treas) {50\% to treasury};
+  \node[box, fill=red!8, below=10mm of bpv] (usdc) {Convert to USDC\\producer pay};
+  \node[box, fill=yellow!15, below=10mm of treas] (puret) {DCA to PURE\\treasury inventory};
+  \draw[arr] (swap) -- (purefee);
+  \draw[arr] (swap) -- (quotefee);
+  \draw[arr] (purefee) -- (lp1);
+  \draw[arr] (quotefee) -- (bpv);
+  \draw[arr] (quotefee) -- (treas);
+  \draw[arr] (bpv) -- (usdc);
+  \draw[arr] (treas) -- (puret);
+\end{tikzpicture}
+\caption{Default fee routing. PURE-side fees pay LPs. The 50/50 quote split is adjustable. Quote-side fees do not pay LPs.}
+\label{fig:fees}
+\end{figure}
+}
+
+\newcommand{\FigClearPaths}{%
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=8mm and 10mm]
+  \node[box] (clear) {Finite range cleared\\position sits as quote};
+  \node[box, fill=orange!12, below left=12mm and 6mm of clear] (dca) {All quote to\\DCA buyback};
+  \node[box, fill=blue!10, below right=12mm and 6mm of clear] (full) {Full-range band\\path remains open};
+  \node[box, fill=yellow!15, below=10mm of dca] (nmf) {Bought PURE\\to New Market Fund};
+  \draw[arr] (clear) -- (dca);
+  \draw[arr] (clear) -- (full);
+  \draw[arr] (dca) -- (nmf);
+\end{tikzpicture}
+\caption{Clearing rules. A cleared finite range holds only quote. DCA converts that quote to PURE and credits the New Market Fund. The full-range share does not fully clear.}
+\label{fig:clear}
+\end{figure}
+}
+
+\newcommand{\FigDPoL}{%
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=5pt, font=\small},
+  arr/.style={-{Latex}, thick},
+  darr/.style={-{Latex}, thick, dashed}
+]
+  \node[box, fill=green!10] (lp) at (0,0) {Community LP\\vote weight $v_i$};
+  \node[box] (del) at (4.0,0) {Delegate to\\producer $p$};
+  \node[box, fill=yellow!15] (votes) at (8.2,0) {Effective votes\\$V_p = e_p D_p$};
+  \node[box, fill=red!8] (stake) at (0,-2.1) {Producer PURE\\stake $S_p$};
+  \node[box, fill=red!8] (rank) at (4.0,-2.1) {Stake rank $r_p$};
+  \node[box, fill=orange!12] (eff) at (8.2,-2.1) {Efficacy $e_p$\\100\% to 1\%};
+  \node[box, fill=gray!10] (zero) at (4.0,-3.8) {If $S_p=0$, then $e_p=0$};
+  \draw[arr] (lp) -- (del);
+  \draw[arr] (del) -- (votes);
+  \draw[arr] (stake) -- (rank);
+  \draw[arr] (rank) -- (eff);
+  \draw[arr] (eff) -- (votes);
+  \draw[darr] (zero) -- (eff);
+\end{tikzpicture}
+\caption{\DPoL: delegated proof of liquidity. Community LP size is the vote. Protocol-owned launch ranges do not vote. Producer PURE-stake rank scales efficacy.}
+\label{fig:dpol}
+\end{figure}
+}
+
+\newcommand{\FigInflationVsBacking}{%
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+  \node[box, fill=red!8, text width=5.7cm, align=left] (inf) at (0,0) {\textbf{Inflationary base}\\[2pt]
+  New units issued against no new inventory.\\
+  Redemption depends on later buyers.\\
+  Producer pay and holder yield compete for the same print.};
+  \node[box, fill=green!10, text width=5.7cm, align=left] (back) at (7.0,0) {\textbf{Pure-backed liquidity}\\[2pt]
+  Launch supply starts in locked ranges.\\
+  Reserve supply stays locked in the \NMF.\\
+  Circulation is purchase.};
+\end{tikzpicture}
+\caption{Two monetary bases. Inflation expands claims without expanding the reserve. Pure Liquid expands circulation only when quote enters a locked curve.}
+\label{fig:inflation}
+\end{figure}
+}
