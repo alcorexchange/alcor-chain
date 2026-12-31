@@ -34,7 +34,7 @@
 \centering
 \begin{tikzpicture}[x=1.05cm,y=0.85cm]
   \draw[-{Latex}, thick] (0,0) -- (10.6,0) node[right,font=\small] {market cap};
-  \foreach \x/\lab in {0.3/8k, 2.1/120k, 3.7/1.5M, 5.5/15M, 7.7/69M, 10.0/max} {
+  \foreach \x/\lab in {0.3/1.5M, 2.1/3.8M, 3.7/9.5M, 5.5/32M, 7.7/110M, 10.0/max} {
     \draw (\x,0.08) -- (\x,-0.08);
     \node[below,font=\scriptsize] at (\x,-0.12) {\lab};
   }
@@ -50,8 +50,34 @@
   \node[font=\scriptsize] at (5.15,1.55) {14.70\% full range, min tick to max tick};
   \node[font=\scriptsize, anchor=west] at (0.3,2.25) {Blue: finite bands, cleared quote to DCA then \NMF. Orange: always-on path.};
 \end{tikzpicture}
-\caption{Default launch ranges and recommended launchpad template. Supply shares sum to 100\%. Axis marks are quote-side market capitalization when the quote is USD-pegged.}
+\caption{PURE launch ranges for the initial stablecoin sale. Initial market cap is \$1.5M. The target-cap band ends at \$110M. Supply shares sum to 100\%.}
 \label{fig:ranges}
+\end{figure}
+}
+
+\newcommand{\FigLaunchpadLadder}{%
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1.05cm,y=0.85cm]
+  \draw[-{Latex}, thick] (0,0) -- (10.6,0) node[right,font=\small] {market cap};
+  \foreach \x/\lab in {0.3/8k, 2.1/33.9k, 3.7/144k, 5.5/984k, 7.7/6.74M, 10.0/max} {
+    \draw (\x,0.08) -- (\x,-0.08);
+    \node[below,font=\scriptsize] at (\x,-0.12) {\lab};
+  }
+  \fill[blue!30] (0.3,0.35) rectangle (2.1,1.05);
+  \node[font=\scriptsize] at (1.2,0.70) {8.82\%};
+  \fill[blue!40] (2.1,0.35) rectangle (3.7,1.05);
+  \node[font=\scriptsize] at (2.9,0.70) {14.71\%};
+  \fill[blue!50] (3.7,0.35) rectangle (5.5,1.05);
+  \node[font=\scriptsize] at (4.6,0.70) {23.53\%};
+  \fill[blue!60] (5.5,0.35) rectangle (7.7,1.05);
+  \node[font=\scriptsize] at (6.6,0.70) {38.24\%};
+  \fill[orange!35] (0.3,1.25) rectangle (10.0,1.85);
+  \node[font=\scriptsize] at (5.15,1.55) {14.70\% full range, min tick to max tick};
+  \node[font=\scriptsize, anchor=west] at (0.3,2.25) {Blue: finite bands, cleared quote to DCA then buyback. Orange: always-on path.};
+\end{tikzpicture}
+\caption{Recommended ecosystem launchpad template. The same supply shares are used. The finite ladder ends under \$10M. Axis marks are quote-side market capitalization when the quote is USD-pegged.}
+\label{fig:launchpad}
 \end{figure}
 }
 
@@ -132,7 +158,7 @@
   New units issued against no new inventory.\\
   Redemption depends on later buyers.\\
   Producer pay and holder yield compete for the same print.};
-  \node[box, fill=green!10, text width=5.7cm, align=left] (back) at (7.0,0) {\textbf{Pure-backed liquidity}\\[2pt]
+  \node[box, fill=green!10, text width=5.7cm, align=left] (back) at (7.0,0) {\textbf{Pure Liquid}\\[2pt]
   Launch supply starts in locked ranges.\\
   Reserve supply stays locked in the \NMF.\\
   Circulation is purchase.};

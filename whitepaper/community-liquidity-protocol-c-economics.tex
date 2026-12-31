@@ -3,9 +3,9 @@
 \input{clp-diagrams.tex}
 \input{clp-assets.tex}
 
-\title{Community Liquidity Protocol:\\Inflation, Backing, and a Lasting Chain Economy}
+\title{Community Liquidity Protocol:\\Inflation, Pure Liquid, and a Lasting Chain Economy}
 \author{Douglas Butner\\Community Chain}
-\date{Version 0.1.3 --- December 2026}
+\date{Version 0.1.4 --- December 2026}
 
 \begin{document}
 \maketitle
@@ -20,7 +20,7 @@ Inflation is a poor foundation for a lasting economic system.
 It funds the chain by creating units that no reserve is obliged to redeem.
 Holders who keep the asset pay for issuance they did not receive.
 Producers are paid in dilution rather than in fees from use.
-This paper argues that a durable chain economy requires Pure Liquid backing: a native unit whose supply begins locked, so that circulation is purchase and exit is sale into remaining inventory.
+This paper argues that a durable chain economy requires Pure Liquid: a native unit whose supply begins locked, so that circulation is purchase and exit is sale into remaining inventory.
 The Community Liquidity Protocol instantiates that requirement on Community Chain with Uniswap v4-style hooks, a 10/10/80 genesis lock, multi-range elasticity, a Block Producer Vault, a New Market Fund, lock-weighted liquidity provision, and delegated proof of liquidity.
 \end{abstract}
 
@@ -91,7 +91,7 @@ Launch markets with protocol-owned ranges are \LaunchQuotes.
 At genesis, 10\% of the PURE supply is posted equally into those five pools: 2\% of supply in each.
 A tight launch float lets price discovery start from real stablecoin backing in every pool.
 Another 10\% is reserved for the first two holder voting sessions.
-The remaining 80\% is locked in the New Market Fund (\NMF) for decaying, vote-directed expansion.
+The remaining 80\% is locked in the New Market Fund (\NMF) for decaying, vote-directed opening of new markets which provide ranges where PURE can be purchased using the new liquid asset.
 
 \FigSystemDesign
 
@@ -115,32 +115,57 @@ Once the band is bought through, inventory sits as quote and the PURE market can
 
 Elasticity requires several ranges: a ladder that sells PURE as capitalization rises, then recycles cleared quote, and a thin full-range path so the book cannot go blank.
 
+The same supply shares are used for the PURE stablecoin sale, for ecosystem launchpads, and for later \NMF{} seeds: 8.82\%, 14.71\%, 23.53\%, 38.24\%, and 14.70\%.
+Finite bands, including the target-cap band, buy back when they clear.
+The always-on path remains.
+
 \FigRangeLadder
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
-\caption{Default launch ranges and recommended ecosystem launchpad template.}
+\caption{PURE launch ranges for the initial stablecoin sale.}
 \label{tab:ranges}
 \begin{tabular}{@{}llll@{}}
 \toprule
 Share & Band & After clear & Economic role \\
 \midrule
-8.82\% & \$8k--\$120k & Buy back to \NMF & Ladder 1 \\
-14.71\% & \$120k--\$1.5M & Buy back to \NMF & Ladder 2 \\
-23.53\% & \$1.5M--\$15M & Buy back to \NMF & Ladder 3 \\
-38.24\% & \$15M--\$69M & Buy back to \NMF & Target cap band \\
+8.82\% & \$1.5M--\$3.8M & Buy back to \NMF & Ladder 1 \\
+14.71\% & \$3.8M--\$9.5M & Buy back to \NMF & Ladder 2 \\
+23.53\% & \$9.5M--\$32M & Buy back to \NMF & Ladder 3 \\
+38.24\% & \$32M--\$110M & Buy back to \NMF & Target cap band \\
 14.70\% & Full range & Persist & Continuity \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The finite ladder sells out toward a \$69M quote-side market cap when the quote is USD-pegged.
-The same proportional shares are the recommended template for independent launchpads on Community Chain.
+The PURE stablecoin sale starts at a \$1.5M market cap.
+The fourth range, the 38.24\% target-cap band, ends at \$110M.
+
+\FigLaunchpadLadder
+
+\begin{table}[H]
+\centering
+\caption{Recommended ecosystem launchpad template.}
+\label{tab:launchpad}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Share & Band & After clear & Economic role \\
+\midrule
+8.82\% & \$8k--\$33.9k & Buy back & Ladder 1 \\
+14.71\% & \$33.9k--\$144k & Buy back & Ladder 2 \\
+23.53\% & \$144k--\$984k & Buy back & Ladder 3 \\
+38.24\% & \$984k--\$6.74M & Buy back & Target cap band \\
+14.70\% & Full range & Persist & Continuity \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The launchpad ladder is the original template and ends under \$10M.
 A launchpad may pair a new token against any bridged asset or against PURE.
 Non-USD pairings keep the same multipliers.
 
 Those dollar bands do not seed later \NMF{} markets.
-Once PURE has a live stablecoin price, a new market such as PURE/BTC or PURE/NVDA is anchored to the live PURE/$X$ ratio.
+Once PURE has a live stablecoin price, a new market such as PURE/BTC or PURE/NVDA uses the same five shares, anchored to the live PURE/$X$ ratio.
 
 \subsection{Locks as convertibility}
 
@@ -232,7 +257,9 @@ using the liquidity-weighted TWAP across the five stablecoin pools and an oracle
 If no oracle exists, governance or an auction sets the fallback.
 The seed starts at the nearest valid tick above $P_0$, so the new book cannot drain PURE below the established stablecoin price.
 
-The cycle allocation for $X$ is posted as relative multiples of $P_0$: 30\% from the first tick above $P_0$ to $1.5 P_0$, 30\% from $1.5 P_0$ to $3.0 P_0$, 25\% from $3.0 P_0$ to $10.0 P_0$, and 15\% from the first tick above $P_0$ to the maximum tick.
+The cycle allocation for $X$ uses the same five shares as the launch and launchpad templates.
+Finite bands buy back to the \NMF{} when they clear.
+The seed runs from the first tick above $P_0$ to $2.5 P_0$ at 8.82\%, $2.5 P_0$ to $6.3 P_0$ at 14.71\%, $6.3 P_0$ to $21 P_0$ at 23.53\%, $21 P_0$ to $73 P_0$ at 38.24\%, and from the first tick above $P_0$ to the maximum tick at 14.70\%.
 
 Listing weight accrues continuously per PURE: each unit earns weight for each day the vote stands.
 A sale or transfer reduces later accrual at once.
@@ -392,7 +419,8 @@ Cleared-range buyback replenishes the New Market Fund.
 Community LPs earn more when they lock longer, and they elect producers.
 Producer stake rank decides how much of that election is real.
 
-A lasting system is one a holder can still explain after the launch narrative fades: the curve is the reserve, use pays the book, surplus is governed, and no one pays the chain by printing the unit.
+The base of the economy is the clear risk of assets added by stakeholder vote, starting with US dollars as the liquidity base.
+Every dollar that enters from a sale adds to that base, and does not go to the pockets of insiders.
 
 \begin{thebibliography}{9}
 \bibitem{uniswapv3} H.~Adams et al., ``Uniswap v3 Core,'' 2021.

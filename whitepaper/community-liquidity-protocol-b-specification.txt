@@ -3,7 +3,7 @@
                                            Douglas Butner
                                           Community Chain
 
-                                  Version 0.1.3 — December 2026
+                                  Version 0.1.4 — December 2026
 
 
 Legal Disclaimer. This document speciﬁes protocol mechanisms for review. It is not an oﬀer
@@ -29,7 +29,7 @@ remaining quote inventory, subject to range depth and price.
     Figure 1 contrasts the two bases.
 
            Inﬂationary base
-                                                          Pure-backed liquidity
+                                                          Pure Liquid
            New units issued against no new
                                                           Launch supply starts in locked
            inventory.
@@ -153,39 +153,70 @@ An asset is Pure Liquid if and only if all of the following hold:
 4.2   Default ranges
 Each deployment MAY replace the bands. The default MUST be treated as the reference template.
 Shares below are shares of the PURE assigned to that launch pool. Dollar bands are quote-side
-market capitalization when the quote is USD-pegged.
+market capitalization when the quote is USD-pegged. The PURE stablecoin sale, launchpad tokens,
+and NMF seeds MUST use the same shares: 0.0882, 0.1471, 0.2353, 0.3824, and 0.1470. Finite
+bands, including the target-cap band, MUST buy back when cleared. The always-on path MUST
+persist.
 
-            Blue: ﬁnite bands, cleared quote to DCA then NMF. Orange: always-on path.
+                Blue: ﬁnite bands, cleared quote to DCA then NMF. Orange: always-on path.
 
-                               14.70% full range, min tick to max tick
+                                    14.70% full range, min tick to max tick
 
-               8.82%          14.71%          23.53%         38.24%
+                  8.82%           14.71%          23.53%          38.24%
 
-                                                                                            market cap
-          8k           120k            1.5M            15M            69M          max
-
-
-Figure 3: Default launch ranges and recommended launchpad template. Supply shares sum to
-100%. Axis marks are quote-side market capitalization when the quote is USD-pegged.
-
-
-Table 1: Default launch ranges and recommended ecosystem launchpad template. Shares MUST
-sum to 1. The full-range share is 14.70%.
-
-                       Index      Share         Capitalization band          Clear action
-                        R1        0.0882        [8 × 103 , 1.20 × 105 ]      DCA_NMF
-                        R2        0.1471        [1.20 × 105 , 1.50 × 106 ]   DCA_NMF
-                        R3        0.2353        [1.50 × 106 , 1.50 × 107 ]   DCA_NMF
-                        R4        0.3824        [1.50 × 107 , 6.90 × 107 ]   DCA_NMF
-                        R5        0.1470        [tickmin , tickmax ]         PERSIST
+                                                                                                  market cap
+          1.5M            3.8M             9.5M            32M             110M          max
 
 
-   Independent launchpads on Community Chain SHOULD use the same proportional shares. A
-launchpad MAY pair a new token against any bridged asset or against PURE. Non-USD pairings
-MUST keep the same proportional band multipliers.
-   Table 1 MUST NOT be used as the seed template for later NMF markets.
+Figure 3: PURE launch ranges for the initial stablecoin sale. Initial market cap is $1.5M. The
+target-cap band ends at $110M. Supply shares sum to 100%.
 
-4.3   Lock rules
+
+Table 1: PURE launch ranges for the initial stablecoin sale. Shares MUST sum to 1. The full-range
+share is 14.70%. Initial market cap is $1.5M. The target-cap band ends at $110M.
+
+                          Index        Share        Capitalization band            Clear action
+                            R1         0.0882       [1.50 × 106 , 3.80 × 106 ]     DCA_NMF
+                            R2         0.1471       [3.80 × 106 , 9.50 × 106 ]     DCA_NMF
+                            R3         0.2353       [9.50 × 106 , 3.20 × 107 ]     DCA_NMF
+                            R4         0.3824       [3.20 × 107 , 1.10 × 108 ]     DCA_NMF
+                            R5         0.1470       [tickmin , tickmax ]           PERSIST
+
+
+            Blue: ﬁnite bands, cleared quote to DCA then buyback. Orange: always-on path.
+
+                                   14.70% full range, min tick to max tick
+
+                  8.82%           14.71%          23.53%          38.24%
+
+                                                                                                  market cap
+           8k             33.9k            144k            984k            6.74M         max
+
+
+Figure 4: Recommended ecosystem launchpad template. The same supply shares are used. The
+ﬁnite ladder ends under $10M. Axis marks are quote-side market capitalization when the quote is
+USD-pegged.
+
+
+
+
+                                                                  4
+    Table 2: Recommended ecosystem launchpad template. The ﬁnite ladder ends under $10M.
+
+                     Index   Share    Capitalization band          Clear action
+                      R1     0.0882   [8 × 103 , 3.39 × 104 ]      DCA_NMF
+                      R2     0.1471   [3.39 × 104 , 1.44 × 105 ]   DCA_NMF
+                      R3     0.2353   [1.44 × 105 , 9.84 × 105 ]   DCA_NMF
+                      R4     0.3824   [9.84 × 105 , 6.74 × 106 ]   DCA_NMF
+                      R5     0.1470   [tickmin , tickmax ]         PERSIST
+
+
+   Independent launchpads on Community Chain SHOULD use Table 2. A launchpad MAY pair
+a new token against any bridged asset or against PURE. Non-USD pairings MUST keep the same
+proportional band multipliers.
+   Table 1 and Table 2 MUST NOT be copied as dollar bands onto later NMF markets.
+
+4.3    Lock rules
 1. A locked position MUST NOT be decreased before τunlock .
 
 2. τunlock MAY increase.
@@ -196,21 +227,20 @@ MUST keep the same proportional band multipliers.
 
 5. Fee collection MUST remain enabled.
 
-4.4   Invariants
+4.4    Invariants
 Invariant 1 (Readable reserve). For every protocol position, an observer MUST be able to read
 pool id, ticks, inventory, and unlock time from chain state.
 
 Invariant 2 (No inﬂation pay). Producer payment MUST NOT mint PURE.
 
-                                                             4
-Invariant 3 (Purchase circulation). PURE held outside protocol ranges MUST have entered cir-
+Invariant 3 (Purchase circulation). PURE held outside protocol ranges MUST have entered cir-
 culation only through a swap or a governance-approved treasury spend. Removing PURE from a
 community LP position returns PURE that was already in circulation. No inﬂation schedule MUST
 mint PURE to pay producers.
 
 
 5     Hook Mechanisms
-5.1   Fee transition
+5.1    Fee transition
 On each swap, let F be the fee amount and a the fee asset.
 
 • If a = Pure, credit F entirely to LP fee accounting.
@@ -219,29 +249,31 @@ On each swap, let F be the fee amount and a the fee asset.
   ρ is governance-adjustable in [0, 1]. Convert VBP to USDC and credit the BPV. Enqueue Tq to
   the DCA hook, with output credited to the treasury.
 
-    PURE-side fees MUST NOT be swapped to quote to fund the BPV or the treasury. Quote-
+
+                                                 5
+    PURE-side fees MUST NOT be swapped to quote to fund the BPV or the treasury. Quote-
 side fees MUST NOT be credited to LP fee accounting. LP lock multipliers MUST apply only to
 PURE-side fees.
     The BPV MUST pay baseline USDC to active producers. Surplus USDC above that baseline
 MUST be distributed to producers that provide veriﬁed additional infrastructure. Top PURE-
 stakers among producers MUST receive an additional USDC bonus from BPV surplus.
 
-                                      Swap
+                                       Swap
 
 
 
-                 PURE-side fee                       Quote-side fee
+                   PURE-side fee                      Quote-side fee
 
 
 
-                 100% to LPs        50% to BPV                         50% to treasury
+                   100% to LPs       50% to BPV                         50% to treasury
 
 
 
-                                 Convert to USDC                        DCA to PURE
-                                   producer pay                       treasury inventory
+                                   Convert to USDC                       DCA to PURE
+                                     producer pay                      treasury inventory
 
-Figure 4: Default fee routing. PURE-side fees pay LPs. The 50/50 quote split is adjustable. Quote-
+Figure 5: Default fee routing. PURE-side fees pay LPs. The 50/50 quote split is adjustable. Quote-
 side fees do not pay LPs.
 
 
@@ -252,9 +284,7 @@ The DCA hook MUST implement interval execution equivalent to a TWAMM [3]:
 
 2. at each interval, execute the due slice before ordinary swaps;
 
-
-                                                 5
-3. credit treasury-share output PURE to the treasury;
+3. credit treasury-share output PURE to the treasury;
 
 4. credit cleared-range output PURE to the NMF.
 
@@ -262,29 +292,34 @@ The DCA hook MUST implement interval execution equivalent to a TWAMM [3]:
 
 1. treasury allocation Tq of quote fees;
 
-2. 100% of quote inventory of a cleared ﬁnite range R1 , R2 , R3 , or R4 .
+2. 100% of quote inventory of a cleared ﬁnite range R1 , R2 , R3 , or R4 , including launch, launchpad,
+   and NMF bands.
 
   When a ﬁnite range clears, it holds only quote. DCA MUST convert that quote to PURE and
 MUST credit the NMF.
   ∆t is conﬁgurable. The speciﬁcation does not ﬁx a default duration.
 
-5.3   Clearing transition
-
-                                           Finite range cleared
-                                           position sits as quote
 
 
 
+                                                  6
+5.3   Clearing transition
 
-                      All quote to                                   Full-range band
-                     DCA buyback                                    path remains open
+                                      Finite range cleared
+                                      position sits as quote
 
 
 
-                      Bought PURE
-                   to New Market Fund
 
-Figure 5: Clearing rules. A cleared ﬁnite range holds only quote. DCA converts that quote to
+                    All quote to                                 Full-range band
+                   DCA buyback                                  path remains open
+
+
+
+                   Bought PURE
+                to New Market Fund
+
+Figure 6: Clearing rules. A cleared ﬁnite range holds only quote. DCA converts that quote to
 PURE and credits the New Market Fund. The full-range share does not fully clear.
 
 When Ri for i ∈ {1, 2, 3, 4} becomes cleared, the hook MUST move all of that position’s quote into
@@ -299,14 +334,9 @@ a reference price. Buyers of that market supply the quote side through swaps. Th
 MUST NOT mint PURE. A transfer of NMF PURE to an account outside a protocol range MUST
 be treated as an increase in circulating supply.
     The listing cycle MUST last six months:
-
 1. three months of nomination;
-
 2. three months of voting among nominated assets.
-
-
-                                                     6
-At the end of each cycle, winning assets MUST receive new PURE markets.
+At the end of each cycle, winning assets MUST receive new PURE markets.
    Cycles 1 and 2 MUST draw from the 10% expansion tranche. Each of those cycles MAY deploy
 at most 5% of total supply. Unused expansion inventory after cycle 2 MUST join the NMF.
    From cycle 3 onward, let Nk be NMF PURE at the start of cycle k. The cycle release MUST
@@ -317,25 +347,29 @@ by vote weight w, unless governance elects an equal split across the top m winne
 buybacks MUST replenish Nk .
    For an admitted asset X, the implementation MUST compute
 
-                                                 PPURE/USD
-                                          P0 =             ,                                   (2)
-                                                  PX/USD
+                                               PPURE/USD
+                                        P0 =             ,                                     (2)
+                                                PX/USD
 
-where PPURE/USD is the liquidity-weighted TWAP across the ﬁve launch stablecoin pools, and
+                                                 7
+where PPURE/USD is the liquidity-weighted TWAP across the ﬁve launch stablecoin pools, and
 PX/USD is an on-chain oracle or reference feed. If no oracle exists, governance or an auction MUST
 set the fallback.
-    The seed MUST start at the nearest valid tick above P0 . Let Ak,X be the PURE assigned to
-X in cycle k. The seed MUST use Table 2.
+    The seed MUST start at the nearest valid tick above P0 . Let Ak,X be the PURE assigned to X
+in cycle k. The seed MUST use Table 3. Those shares MUST match Table 1. Finite NMF bands
+MUST buy back to the NMF when cleared.
 
-                                 Table 2: Price-anchored NMF seed.
+                                 Table 3: Price-anchored NMF seed.
 
-              Band    Share      Range                            Role
-                 1    0.30       ﬁrst tick above P0 to 1.5P0      Immediate depth
-                 2    0.30       1.5P0 to 3.0P0                   Mid-range discovery
-                 3    0.25       3.0P0 to 10.0P0                  Upper discovery
-                 4    0.15       ﬁrst tick above P0 to max tick   Always-on path
+                  Index   Share     Range                            Clear action
+                   R1     0.0882    ﬁrst tick above P0 to 2.5P0      DCA_NMF
+                   R2     0.1471    2.5P0 to 6.3P0                   DCA_NMF
+                   R3     0.2353    6.3P0 to 21P0                    DCA_NMF
+                   R4     0.3824    21P0 to 73P0                     DCA_NMF
+                   R5     0.1470    ﬁrst tick above P0 to max tick   PERSIST
 
-   Vote weight MUST accrue continuously per PURE:
+
+    Vote weight MUST accrue continuously per PURE:
                                                  ∫
                                             w=       b(t) dt.                                  (3)
 
@@ -346,46 +380,44 @@ newly chosen asset.
 5.5   Lock-multiplier transition
 LP fee weight of a position is
                                             w = ℓ · m(τ ),                                     (4)
-
-
-
-
-                                                     7
-where ℓ is in-range liquidity and
-                                        
-                                        
-                                        1.00   unlocked or unspeciﬁed,
-                                        
-                                        
-                                        
-                                        1.25   τ ≥ 3 months,
-                             m(τ ) =                                                          (5)
-                                        
-                                        1.50   τ ≥ 1 year,
-                                        
-                                        
-                                        
-                                        
-                                           2.00 τ ≥ 2 years.
+where ℓ is in-range liquidity and
+                                       
+                                       
+                                       1.00   unlocked or unspeciﬁed,
+                                       
+                                       
+                                       
+                                       1.25   τ ≥ 3 months,
+                             m(τ ) =                                                           (5)
+                                       
+                                       1.50   τ ≥ 1 year,
+                                       
+                                       
+                                       
+                                       
+                                        2.00 τ ≥ 2 years.
 
 If a lock falls between named durations, the implementation MUST use the highest named multiplier
 whose duration is met. Fee distribution among in-range LPs MUST be proportional to w and MUST
 apply only to PURE-side fees.
-
-                                    Table 3: Named lock multipliers.
-
-                                       τ           Extra             m(τ )
-                                       none        0                 1.00
-                                       3 months    0.25              1.25
-                                       1 year      0.50              1.50
-                                       2 years     1.00              2.00
-
 
 
 6     Delegated Proof of Liquidity
 6.1   Delegation
 Each community LP position MUST be assigned DPoL weight vi equal to posted liquidity in that
 position. Unlocked community positions MUST vote. Out-of-range community positions MUST
+
+
+                                                     8
+                                  Table 4: Named lock multipliers.
+
+                                      τ             Extra            m(τ )
+                                      none          0                1.00
+                                      3 months      0.25             1.25
+                                      1 year        0.50             1.50
+                                      2 years       1.00             2.00
+
+
 vote. Lock multiplier m(τ ) MUST aﬀect fee share only, not vi . Protocol-owned launch ranges and
 NMF ranges MUST receive vi = 0. The owner MUST be able to delegate vi to producers.
 
@@ -395,51 +427,50 @@ with Sp > 0 MUST be ranked by Sp descending. Let rp be the stake rank of produce
 producers with strictly positive stake. Ties MAY be broken by producer identity order.
 
 6.3   Eﬃcacy and eﬀective votes
-                                  
-                                  0                                         Sp = 0,
-                           ep =                                                               (6)
-                                  max(0.01, 1 − 0.05(rp − 1))               Sp > 0.
+                                 
+                                 0                                          Sp = 0,
+                          ep =                                                                   (6)
+                                 max(0.01, 1 − 0.05(rp − 1))                Sp > 0.
                                                         ∑
-                                              Vp = ep         vi .                            (7)
+                                             Vp = ep          vi .                               (7)
                                                         i→p
 
 
 
-
-                                                    8
-                 Community LP               Delegate to            Eﬀective votes
-                 vote weight vi             producer p              V p = e p Dp
+                 Community LP                  Delegate to                      Eﬀective votes
+                 vote weight vi                producer p                        V p = e p Dp
 
 
 
-                 Producer PURE                                       Eﬃcacy ep
-                                           Stake rank rp
-                    stake Sp                                        100% to 1%
+                 Producer PURE                                                    Eﬃcacy ep
+                                              Stake rank rp
+                    stake Sp                                                     100% to 1%
 
 
 
-                                       If Sp = 0, then ep = 0
+                                          If Sp = 0, then ep = 0
 
-Figure 6: DPoL: delegated proof of liquidity. Community LP size is the vote. Protocol-owned
+Figure 7: DPoL: delegated proof of liquidity. Community LP size is the vote. Protocol-owned
 launch ranges do not vote. Producer PURE-stake rank scales eﬃcacy.
 
     The host chain SHOULD order the producer schedule by Vp .
-
-                                  Table 4: Eﬃcacy by stake rank.
-
-                                             rp       ep
-                                             1        1.00
-                                             2        0.95
-                                            20        0.05
-                                           ≥ 21       0.01
-                                          Sp = 0      0.00
-
 
 
 7     System Architecture
 7.1   Modules
 The implementation MUST provide: bridge credit, pool manager, launch vault, fee hook, DCA
 hook, BPV, DPoL module, treasury account, New Market Fund, and holder governor.
+
+                                                    9
+                                 Table 5: Eﬃcacy by stake rank.
+
+                                             rp         ep
+                                              1        1.00
+                                              2        0.95
+                                             20        0.05
+                                            ≥ 21       0.01
+                                           Sp = 0      0.00
+
 
 7.2   Governor transitions
 Holders of circulating PURE MUST be able to vote:
@@ -455,9 +486,7 @@ spend that moves PURE outside a protocol range increases circulating supply.
 7.3   Limits
 • Redemption depth equals live quote inventory in reachable ranges.
 
-
-                                                  9
-• DCA bid equals queued treasury-share quote and cleared-range quote, executed over ∆t.
+• DCA bid equals queued treasury-share quote and cleared-range quote, executed over ∆t.
 
 • Impermanent loss remains with the LP.
 
@@ -481,7 +510,10 @@ The following MUST be treated as protocol breaks:
 6. seating a producer with Sp = 0 on DPoL weight.
 
 
-8     Conclusion
+
+
+                                                  10
+8    Conclusion
 This speciﬁcation replaces inﬂationary issuance with locked inventory, and replaces stake-only pro-
 ducer election with community LP delegation scaled by PURE-stake rank. The normative core
 is: 10/10/80 genesis lock, purchase circulation, PURE-side LP fees, 50/50 quote-side split to BPV
@@ -499,5 +531,5 @@ References
 
 
 
-                                                10
+                                                11
 

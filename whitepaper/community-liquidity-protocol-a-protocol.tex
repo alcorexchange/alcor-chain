@@ -3,9 +3,9 @@
 \input{clp-diagrams.tex}
 \input{clp-assets.tex}
 
-\title{Community Liquidity Protocol:\\A Pure-Backed Economic System for Community Chain}
+\title{Community Liquidity Protocol:\\A Pure Liquid Economic System for Community Chain}
 \author{Douglas Butner\\Community Chain}
-\date{Version 0.1.3 --- December 2026}
+\date{Version 0.1.4 --- December 2026}
 
 \begin{document}
 \maketitle
@@ -21,7 +21,7 @@ A lock is only as strong as the chain that enforces it.
 This paper proposes the Community Liquidity Protocol (CLP), an economic system in which the native unit PURE is issued only as locked inventory against quote assets.
 Inflation is rejected as the monetary base: newly printed units create claims without creating inventory that can redeem those claims.
 At genesis, 10\% of the PURE supply is posted equally into the five launch stablecoin pools---2\% each in USDC, USDT, USDG, RLUSD, and PYUSD---to enable true early price discovery.
-Another 10\% is reserved for the initial addition of pools across the first two holder voting sessions, and the remaining 80\% is locked inside the New Market Fund (\NMF) for decaying, vote-directed expansion.
+Another 10\% is reserved for the initial addition of pools across the first two holder voting sessions, and the remaining 80\% is locked inside the New Market Fund (\NMF) for decaying, vote-directed opening of new markets which provide ranges where PURE can be purchased using the new liquid asset.
 Circulation occurs only when a buyer swaps quote into a locked range.
 Redemption is the reverse swap.
 PURE-side fees pay liquidity providers.
@@ -79,10 +79,10 @@ One unit locked on the foreign chain credits one wrapped unit on Community Chain
 
 Launch quote markets with protocol-owned ranges are the regulated assets \LaunchQuotes.
 At genesis, 10\% of the PURE supply is posted equally into those five pools: 2\% of supply in each.
-Each launch pool uses the same range percentages in Table~\ref{tab:ranges}.
+Each launch pool uses the PURE stablecoin-sale ranges in Table~\ref{tab:ranges}.
 Another 10\% is reserved for the first two holder voting sessions.
 The remaining 80\% is locked in the \NMF.
-The dollar bands are the reference capitalization template for USD-pegged launch quotes.
+Those dollar bands start at a \$1.5M market cap and finish the target-cap band at \$110M.
 
 Figure~\ref{fig:system} shows the flow.
 A trader swaps quote for PURE, or PURE for quote.
@@ -118,25 +118,30 @@ A single full-range position from the minimum tick to the maximum tick spreads c
 A single narrow band is brittle: once cleared, the book can go idle.
 
 CLP therefore uses a ladder of ranges plus a thin full-range path.
-Figure~\ref{fig:ranges} and Table~\ref{tab:ranges} give the default template.
-The finite bands target a \$69M quote-side market cap on the climb through the launch ladder.
-Each launch may set its own bands.
-The dollar figures below are quote-side market capitalization of PURE when the quote is USD-pegged.
+The same supply shares are used for the PURE stablecoin sale, for ecosystem launchpads, and for \NMF{} seeds:
+8.82\%, 14.71\%, 23.53\%, 38.24\%, and 14.70\%.
+The first three bands and the target-cap band buy back when they clear.
+The always-on path does not fully clear.
+
+Figure~\ref{fig:ranges} and Table~\ref{tab:ranges} give the PURE launch ranges for the initial sale against the five stablecoins.
+The initial market cap is \$1.5M.
+The fourth range, the 38.24\% target-cap band, ends at \$110M.
+The dollar figures are quote-side market capitalization of PURE when the quote is USD-pegged.
 
 \FigRangeLadder
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
-\caption{Default launch ranges and recommended ecosystem launchpad template.}
+\caption{PURE launch ranges for the initial stablecoin sale.}
 \label{tab:ranges}
 \begin{tabular}{@{}llll@{}}
 \toprule
 Supply share & Band & On clear & Role \\
 \midrule
-8.82\% & \$8k to \$120k & DCA buyback to \NMF & Ladder 1 \\
-14.71\% & \$120k to \$1.5M & DCA buyback to \NMF & Ladder 2 \\
-23.53\% & \$1.5M to \$15M & DCA buyback to \NMF & Ladder 3 \\
-38.24\% & \$15M to \$69M & DCA buyback to \NMF & Target cap band \\
+8.82\% & \$1.5M to \$3.8M & DCA buyback to \NMF & Ladder 1 \\
+14.71\% & \$3.8M to \$9.5M & DCA buyback to \NMF & Ladder 2 \\
+23.53\% & \$9.5M to \$32M & DCA buyback to \NMF & Ladder 3 \\
+38.24\% & \$32M to \$110M & DCA buyback to \NMF & Target cap band \\
 14.70\% & Min tick to max tick & Does not fully clear & Always-on path \\
 \bottomrule
 \end{tabular}
@@ -144,14 +149,34 @@ Supply share & Band & On clear & Role \\
 
 A range is \emph{cleared} when spot has walked through the band and the position holds only quote.
 
-These proportional bands---8.82\%, 14.71\%, 23.53\%, 38.24\%, and 14.70\%---are also the recommended template for independent token launchpads built on Community Chain.
+Figure~\ref{fig:launchpad} and Table~\ref{tab:launchpad} give the recommended ecosystem launchpad template.
+Those dollar bands are the original launchpad ladder and end under \$10M.
 A launchpad may pair a new token against any bridged asset or against PURE itself.
-Dollar figures are implied market cap when the pair uses a USD-pegged quote.
 Non-USD pairings keep the same proportional band multipliers.
 
-Table~\ref{tab:ranges} is the launch and launchpad template.
-It is not the seeding template for later \NMF{} markets.
-Once PURE has a live price in the five stablecoin pools, a new market such as PURE/BTC or PURE/NVDA is anchored to the live PURE/$X$ ratio in Section~\ref{sec:nmf}.
+\FigLaunchpadLadder
+
+\begin{table}[H]
+\centering
+\caption{Recommended ecosystem launchpad template.}
+\label{tab:launchpad}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Supply share & Band & On clear & Role \\
+\midrule
+8.82\% & \$8k to \$33.9k & DCA buyback & Ladder 1 \\
+14.71\% & \$33.9k to \$144k & DCA buyback & Ladder 2 \\
+23.53\% & \$144k to \$984k & DCA buyback & Ladder 3 \\
+38.24\% & \$984k to \$6.74M & DCA buyback & Target cap band \\
+14.70\% & Min tick to max tick & Does not fully clear & Always-on path \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:ranges} is the PURE stablecoin-sale template.
+Table~\ref{tab:launchpad} is the launchpad template.
+Neither dollar ladder is copied onto a later \NMF{} market.
+Once PURE has a live price in the five stablecoin pools, a new market such as PURE/BTC or PURE/NVDA uses the same five shares, anchored to the live PURE/$X$ ratio in Section~\ref{sec:nmf}.
 
 \subsection{Locks}
 
@@ -219,7 +244,7 @@ This reduces single-print impact and places the protocol buy ahead of same-inter
 Two sources feed the hook:
 \begin{enumerate}[leftmargin=1.4em]
 \item the treasury share $T_q$ of quote-side fees, whose PURE output credits the treasury;
-\item all quote inventory of a cleared finite launch range, whose PURE output credits the New Market Fund.
+\item all quote inventory of a cleared finite range, including launch, launchpad, and \NMF{} bands, whose PURE output credits the New Market Fund.
 \end{enumerate}
 
 When a finite range clears, the position holds only quote.
@@ -287,7 +312,10 @@ The protocol places the cycle allocation for $X$ one-sided, starting at the near
 That placement avoids an instant arbitrage drain below the established stablecoin price of PURE.
 
 Let $A_{k,X}$ be the PURE assigned to asset $X$ in cycle $k$.
-\NMF{} ranges are relative multiples of $P_0$:
+\NMF{} seeds use the same five shares as Table~\ref{tab:ranges} and Table~\ref{tab:launchpad}.
+Finite \NMF{} bands, including the target-cap band, buy back to the \NMF{} when they clear.
+The always-on path does not fully clear.
+Price edges are relative multiples of $P_0$, using the same spacing as the PURE launch ladder:
 
 \begin{table}[ht]
 \centering
@@ -295,12 +323,13 @@ Let $A_{k,X}$ be the PURE assigned to asset $X$ in cycle $k$.
 \label{tab:nmfseed}
 \begin{tabular}{@{}llll@{}}
 \toprule
-Band & Share of $A_{k,X}$ & Range & Role \\
+Share of $A_{k,X}$ & Range & On clear & Role \\
 \midrule
-1 & 30\% & first tick above $P_0$ to $1.5 P_0$ & Immediate depth \\
-2 & 30\% & $1.5 P_0$ to $3.0 P_0$ & Mid-range discovery \\
-3 & 25\% & $3.0 P_0$ to $10.0 P_0$ & Upper discovery \\
-4 & 15\% & first tick above $P_0$ to max tick & Always-on path \\
+8.82\% & first tick above $P_0$ to $2.5 P_0$ & DCA buyback to \NMF & Ladder 1 \\
+14.71\% & $2.5 P_0$ to $6.3 P_0$ & DCA buyback to \NMF & Ladder 2 \\
+23.53\% & $6.3 P_0$ to $21 P_0$ & DCA buyback to \NMF & Ladder 3 \\
+38.24\% & $21 P_0$ to $73 P_0$ & DCA buyback to \NMF & Target cap band \\
+14.70\% & first tick above $P_0$ to max tick & Does not fully clear & Always-on path \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -537,7 +566,8 @@ Quote-side fees fund producer USDC pay and a holder-governed treasury.
 Cleared-range buyback replenishes the New Market Fund, which opens later markets on a six-month holder vote.
 Community liquidity providers earn lock-weighted PURE-side fees and elect producers, while producer PURE-stake rank decides how much of that election counts.
 
-The economic base is the readable curve, not a print schedule.
+The base of the economy is the clear risk of assets added by stakeholder vote, starting with US dollars as the liquidity base.
+Every dollar that enters from a sale adds to that base, and does not go to the pockets of insiders.
 
 \begin{thebibliography}{9}
 \bibitem{uniswapv3} H.~Adams, N.~Zinsmeister, M.~Salem, R.~Keefer, and D.~Robinson, ``Uniswap v3 Core,'' 2021.
